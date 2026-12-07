@@ -20,6 +20,7 @@ src/
 │   ├── ask_user/{index,program_status,prompt,tool}.ts
 │   ├── background_poll/{index,poll}.ts
 │   ├── claude_code/{index,discovery}.ts
+│   ├── copy_soft_wrap/{index,selection,unwrap}.ts
 │   ├── hashline/{index,tools}.ts
 │   ├── meridian_session_affinity/{index,affinity,scrub}.ts
 │   ├── peers/{index,peers,rex}.ts

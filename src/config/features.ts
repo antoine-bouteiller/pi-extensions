@@ -5,6 +5,7 @@ import { type ProcessRuntime } from '#config/runtime'
 import { feature as askUser } from '#features/ask_user/index'
 import { feature as backgroundPoll } from '#features/background_poll/index'
 import { feature as claudeCode } from '#features/claude_code/index'
+import { feature as copySoftWrap } from '#features/copy_soft_wrap/index'
 import { feature as hashline } from '#features/hashline/index'
 import { feature as meridianSessionAffinity } from '#features/meridian_session_affinity/index'
 import { feature as peers } from '#features/peers/index'
@@ -21,6 +22,7 @@ export const features = [
   askUser(),
   backgroundPoll(),
   claudeCode(),
+  copySoftWrap(),
   hashline(),
   meridianSessionAffinity(),
   peers(),

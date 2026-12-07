@@ -418,6 +418,7 @@ Every enabled descriptor uses exactly this metadata and its `feature:<id>` key:
 | `ask-user`                  | `ask-user`        |
 | `background-poll`           | `background-poll` |
 | `claude-code`               | `claude-code`     |
+| `copy-soft-wrap`            | `copy-soft-wrap`  |
 | `hashline`                  | `hashline`        |
 | `meridian-session-affinity` | `meridian`        |
 | `peers`                     | `peers`           |
@@ -445,3 +446,4 @@ N/A
 | 2026-09-29 | Remove comment-checker and background bootstrap                                                                                                                    | 3, 5, 7, 8.4–8.6, 8.9, 8.10, 8.12 | comment-checker was the only background descriptor; with it gone every descriptor is eager, so the `bootstrap` discriminant, `prepare`, and preflight health reasons are removed.                                                                                                                       |
 | 2026-10-29 | Replace `herdr` status metadata with `peers` and `subagents`                                                                                                       | 8.12                              | Delegation split into headless sub-agents and multiplexer peers.                                                                                                                                                                                                                                        |
 | 2026-10-29 | Remove status icons from feature metadata                                                                                                                          | 2, 8.7, 8.10, 8.12                | Status entries render as text only (`docs/subagent_viewer.spec.md` `[KD-12]`).                                                                                                                                                                                                                          |
+| 2026-12-07 | Add `copy-soft-wrap` status metadata                                                                                                                               | 8.12                              | New fullscreen selection feature.                                                                                                                                                                                                                                                                       |

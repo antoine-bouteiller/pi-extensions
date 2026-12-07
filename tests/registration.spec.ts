@@ -24,6 +24,7 @@ interface DescriptorMetadata {
 }
 
 interface FeatureReport {
+  activates: boolean
   descriptor?: DescriptorMetadata
   exportsDefault: boolean
   exportsFeature: boolean
@@ -100,6 +101,7 @@ const reportScript = (directories: string[]): string => `
       register(fixture.pi, runtime);
     }
     report.features[directory] = {
+      activates: typeof descriptor?.implementation.activate === 'function',
       descriptor: exportsFeature ? { id: descriptor.id, status: descriptor.status } : undefined,
       exportsDefault: module.default !== undefined,
       exportsFeature,
@@ -216,7 +218,7 @@ export const features = [
       for (const [directory, feature] of Object.entries(features)) {
         expect(feature.exportsRegister !== feature.exportsFeature, directory).toBeTrue()
         expect(feature.exportsDefault, directory).toBeFalse()
-        expect(registrationCount(feature.manifest), directory).toBeGreaterThan(0)
+        expect(registrationCount(feature.manifest) > 0 || feature.activates, directory).toBeTrue()
       }
     })
   )
