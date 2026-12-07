@@ -2,48 +2,44 @@
  * Adapted from pi-copy-soft-wrap by Hasan Burak Taşyürek (MIT), see THIRD_PARTY_NOTICES.md.
  * https://github.com/hburaktasyurek/pi-copy-soft-wrap
  */
-import { type TuiAltScreen } from '@earendil-works/pi-tui'
+import { stripTerminalSequences, type TuiAltScreen } from '@earendil-works/pi-tui'
 import { Effect, Schema, type Scope } from 'effect'
 
-import { unwrapVisualLines } from './unwrap.js'
+import { unwrapSelection } from './unwrap.js'
 
-// Private in pi-tui's TuiAltScreen; both clipboard copy paths and hasActiveSelection() read it.
-const SELECTION_TEXT_METHOD = 'getActiveSelectionText'
+// Private TuiAltScreen methods. Both clipboard copy paths and hasActiveSelection() read the selection text.
+const SELECTION_TEXT = 'getActiveSelectionText'
+const SELECTION_BOUNDS = 'getSelectionBounds'
+const SELECTION_SOURCE_LINE = 'getSelectionSourceLine'
 
 export class SelectionHookError extends Schema.TaggedError<SelectionHookError, { readonly brand: unique symbol }>()('SelectionHookError', {
   reason: Schema.String,
 }) {}
 
-interface SelectionPoint {
+interface SelectionStart {
   readonly row: number
   readonly col: number
+  readonly scrollView: unknown
 }
 
-const selectionPoint = (value: unknown): SelectionPoint | undefined => {
-  if (typeof value !== 'object' || value === null) {
+const selectionStart = (bounds: unknown): SelectionStart | undefined => {
+  const start: unknown = typeof bounds === 'object' && bounds !== null ? Reflect.get(bounds, 'start') : undefined
+  if (typeof start !== 'object' || start === null) {
     return undefined
   }
-  const row: unknown = Reflect.get(value, 'row')
-  const col: unknown = Reflect.get(value, 'col')
-  return typeof row === 'number' && typeof col === 'number' ? { col, row } : undefined
+  const row: unknown = Reflect.get(start, 'row')
+  const col: unknown = Reflect.get(start, 'col')
+  return typeof row === 'number' && typeof col === 'number' ? { col, row, scrollView: Reflect.get(start, 'scrollView') } : undefined
 }
 
-const selectionStartsAtColumnZero = (screen: TuiAltScreen): boolean => {
-  const anchor = selectionPoint(Reflect.get(screen, 'selectionAnchor'))
-  const focus = selectionPoint(Reflect.get(screen, 'selectionFocus'))
-  if (anchor === undefined || focus === undefined) {
-    return false
-  }
-  const start = anchor.row < focus.row || (anchor.row === focus.row && anchor.col < focus.col) ? anchor : focus
-  return start.col === 0
-}
-
-/** Patch the fullscreen selection reader on `prototype` for the enclosing scope. */
-export const unwrapSelections = (prototype: TuiAltScreen): Effect.Effect<void, SelectionHookError, Scope.Scope> =>
+/** Patch the fullscreen selection reader on `prototype` for the enclosing scope. `gutter` reads Pi's current `outputPad`. */
+export const unwrapSelections = (prototype: TuiAltScreen, gutter: () => number): Effect.Effect<void, SelectionHookError, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.suspend(() => {
-      const original: unknown = Reflect.get(prototype, SELECTION_TEXT_METHOD)
-      if (typeof original !== 'function') {
+      const original: unknown = Reflect.get(prototype, SELECTION_TEXT)
+      const bounds: unknown = Reflect.get(prototype, SELECTION_BOUNDS)
+      const sourceLine: unknown = Reflect.get(prototype, SELECTION_SOURCE_LINE)
+      if (typeof original !== 'function' || typeof bounds !== 'function' || typeof sourceLine !== 'function') {
         return Effect.fail(SelectionHookError.make({ reason: 'unsupported Pi version' }))
       }
       const patched = function patched(this: TuiAltScreen): string | undefined {
@@ -51,16 +47,24 @@ export const unwrapSelections = (prototype: TuiAltScreen): Effect.Effect<void, S
         if (typeof text !== 'string') {
           return undefined
         }
-        const unwrapped = unwrapVisualLines(text, selectionStartsAtColumnZero(this))
-        return unwrapped === '' ? undefined : unwrapped
+        const start = selectionStart(Reflect.apply(bounds, this, []))
+        if (start === undefined) {
+          return text
+        }
+        const slices = text.split('\n')
+        const lines = slices.map((_slice, index) => {
+          const line: unknown = Reflect.apply(sourceLine, this, [{ ...start, row: start.row + index }])
+          return typeof line === 'string' ? stripTerminalSequences(line) : ''
+        })
+        return unwrapSelection({ gutter: gutter(), lines, slices, startColumn: start.col })
       }
-      Reflect.set(prototype, SELECTION_TEXT_METHOD, patched)
+      Reflect.set(prototype, SELECTION_TEXT, patched)
       return Effect.succeed({ original, patched })
     }),
     ({ original, patched }) =>
       Effect.sync(() => {
-        if (Reflect.get(prototype, SELECTION_TEXT_METHOD) === patched) {
-          Reflect.set(prototype, SELECTION_TEXT_METHOD, original)
+        if (Reflect.get(prototype, SELECTION_TEXT) === patched) {
+          Reflect.set(prototype, SELECTION_TEXT, original)
         }
       })
   ).pipe(Effect.asVoid)
