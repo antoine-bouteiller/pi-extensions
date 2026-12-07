@@ -15,6 +15,7 @@ pi install git:github.com/antoine-bouteiller/pi-extensions
 - `ask_user` — Multiple-choice questions during a turn.
 - `background_poll` — Background shell polling with completion notifications. In Rex, the session shows as working while a poll waits.
 - `claude_code` — Load Claude commands as temporary Pi skills.
+- `copy_soft_wrap` — In fullscreen mode (`tuiMode: "fullscreen"`), rejoin rows that Pi wrapped to the terminal width when you copy a mouse selection. Blank lines, headings, lists, block quotes, tables, rules, fenced code, and code-like or differently indented rows keep their line breaks. Long URLs and paths broken mid-token are rejoined without a space. It guesses from the rendered text, so a single intentional newline inside prose may be joined. Regular mode is not affected: the terminal owns its selection. Adapted from [pi-copy-soft-wrap](https://github.com/hburaktasyurek/pi-copy-soft-wrap) (MIT, see `THIRD_PARTY_NOTICES.md`).
 - `hashline` — Hash-anchored file reads and writes that reject stale edits.
 - `meridian_session_affinity` — Session affinity and harness fingerprint scrubbing for Meridian requests. In Rex, when Meridian reports an expired Claude Code login, it opens `claude auth login` in a floating pane over Pi and retries the request once the login succeeds. It offers the login at most once per agent run.
 - `peers` — Open independent Pi agents in new Rex tabs, and discover and message other running Pi agents.
