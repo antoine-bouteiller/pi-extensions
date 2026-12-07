@@ -9,15 +9,14 @@
   "imports": {
     "#features/*": "./src/features/*.ts",
     "#config/*": "./src/config/*.ts",
-    "#shared/*": "./src/shared/*.ts",
-    "#tests/*": "./tests/*.ts"
+    "#shared/*": "./src/shared/*.ts"
   },
   "scripts": {
     "prepare": "command -v effect-tsgo >/dev/null 2>&1 || exit 0; effect-tsgo patch --no-typescript --oxlint",
     "fmt:check": "bun fmt --check",
-    "knip": "knip",
-    "knip:production": "knip --production",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives",
+    "knip": "devkit knip",
+    "knip:production": "devkit knip --production",
+    "lint": "oxlint --deny-warnings",
     "test": "bun test tests/ && node --test oxlint/rules/*.test.ts",
     "test:coverage": "bun test tests/ --coverage --reporter=junit --reporter-outfile=./junit.xml && node --test oxlint/rules/*.test.ts"
   },
@@ -27,16 +26,14 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@antoine-bouteiller/devkit": "0.5.2",
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0",
-    "@effect/tsgo": "0.56.0",
-    "@oxlint/plugins": "1.89.0",
+    "@effect/tsgo": "0.68.1",
+    "@oxlint/plugins": "1.93.0",
     "@types/bun": "1.4.5",
-    "knip": "6.44.2",
     "lefthook": "^2.1.10",
-    "oxlint": "1.89.0",
-    "oxlint-tsgolint": "7.0.2004",
     "typebox": "1.4.8"
   },
   "peerDependencies": {

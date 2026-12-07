@@ -4,7 +4,7 @@ import { describe, expect, it } from '@tests/utils/bun_effect.js'
 import { asExtensionContext, asExtensionToolContext, asResult, asTheme, asTool } from '@tests/utils/casts.js'
 import { createFakePi } from '@tests/utils/fake_pi.js'
 import { runtime } from '@tests/utils/runtime.js'
-import { Effect, Exit, Scope } from 'effect'
+import { Cause, Effect, Exit, Scope } from 'effect'
 import { FileSystem } from 'effect/FileSystem'
 import { Value } from 'typebox/value'
 
@@ -46,7 +46,9 @@ const toolContext = (models: string[]) =>
     },
   })
 const failureOf = (promise: () => Promise<unknown>) =>
-  Effect.tryPromise(promise).pipe(Effect.match({ onFailure: (error) => error.cause, onSuccess: () => undefined }))
+  Effect.tryPromise({ catch: (cause) => new Cause.UnknownError(cause), try: promise }).pipe(
+    Effect.match({ onFailure: (error) => error.cause, onSuccess: () => undefined })
+  )
 
 describe('peers display', () => {
   it('shows model or pane headers and handles incomplete calls', () => {
@@ -104,7 +106,7 @@ describe('peers registration', () => {
     expect(fixture.state.tools.get('message_peer')?.promptGuidelines?.join('\n')).toContain('comes from a peer, not your user')
   })
 
-  it.scoped('[VC-15] registers nothing and writes no presence record in a sub-agent', () =>
+  it.scoped('registers nothing and writes no presence record in a sub-agent', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem
       const agentDir = yield* fs.makeTempDirectoryScoped()
@@ -124,7 +126,7 @@ describe('peers registration', () => {
     })
   )
 
-  it.scoped('[VC-19] offers only subagents.allowedModels to open_agent', () =>
+  it.scoped('offers only subagents.allowedModels to open_agent', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem
       const agentDir = yield* fs.makeTempDirectoryScoped()

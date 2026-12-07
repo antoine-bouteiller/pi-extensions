@@ -167,7 +167,7 @@ const settle = <Value, Failure>(fiber: Fiber.Fiber<Value, Failure>) =>
   })
 
 describe('Rex presence and inbox', () => {
-  it.scoped('[CT-3.1] publishes a presence record in TUI mode only and removes it with the session scope', () =>
+  it.scoped('publishes a presence record in TUI mode only and removes it with the session scope', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       const rpc = yield* activateCaller(fixture, context({ mode: 'rpc' }))
@@ -189,7 +189,7 @@ describe('Rex presence and inbox', () => {
     })
   )
 
-  it.scoped('[KD-4] delivers inbox messages in name order, as steering while the agent runs', () =>
+  it.scoped('delivers inbox messages in name order, as steering while the agent runs', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       const inbox = `${fixture.agentDir}/opened-inbox`
@@ -241,7 +241,7 @@ describe('Rex peers', () => {
     })
   )
 
-  it.scoped('[VC-17] discovers exactly the live Pis with their session labels and statuses', () =>
+  it.scoped('discovers exactly the live Pis with their session labels and statuses', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
@@ -269,7 +269,7 @@ describe('Rex peers', () => {
     })
   )
 
-  it.scoped('[VC-17] messages a live Pi through one inbox file and refuses itself, stale records, and non-Pi blocks', () =>
+  it.scoped('messages a live Pi through one inbox file and refuses itself, stale records, and non-Pi blocks', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
@@ -307,7 +307,7 @@ describe('Rex peers', () => {
     })
   )
 
-  it.scoped('[VC-16] writes the framed task into the new inbox before opening an unfocused window that starts Pi on it', () =>
+  it.scoped('writes the framed task into the new inbox before opening an unfocused window that starts Pi on it', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
@@ -340,7 +340,7 @@ describe('Rex peers', () => {
     })
   )
 
-  it.scoped('[VC-16] opens another folder in a new Rex session, reuses it, and recreates it when gone', () =>
+  it.scoped('opens another folder in a new Rex session, reuses it, and recreates it when gone', () =>
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
@@ -358,7 +358,7 @@ describe('Rex peers', () => {
     })
   )
 
-  it.effect('[VC-16] fails with the open tab named when the new Pi never reports itself', () =>
+  it.effect('fails with the open tab named when the new Pi never reports itself', () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fixture = yield* harness

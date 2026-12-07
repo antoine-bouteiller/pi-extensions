@@ -4,7 +4,7 @@ import { describe, expect, it } from '@tests/utils/bun_effect.js'
 import { asExtensionToolContext, asTheme, asTool } from '@tests/utils/casts.js'
 import { createFakePi } from '@tests/utils/fake_pi.js'
 import { runtime } from '@tests/utils/runtime.js'
-import { Effect } from 'effect'
+import { Cause, Effect } from 'effect'
 import { FileSystem } from 'effect/FileSystem'
 import { Value } from 'typebox/value'
 
@@ -69,14 +69,14 @@ describe('subagents registration', () => {
     expect(guidance).toContain('subagents.allowedModels is mandatory')
   })
 
-  it('[VC-15] registers no tool and no handler in a sub-agent', () => {
+  it('registers no tool and no handler in a sub-agent', () => {
     const fixture = createFakePi()
     feature({ environment: makeEnvironment({ PI_SUBAGENT: '1' }) }).implementation.register(fixture.pi, runtime)
     expect(fixture.state.tools.size).toBe(0)
     expect(fixture.state.handlers.size).toBe(0)
   })
 
-  it.scoped('[VC-19] offers only subagents.allowedModels to spawn_agent', () =>
+  it.scoped('offers only subagents.allowedModels to spawn_agent', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem
       const agentDir = yield* fs.makeTempDirectoryScoped()
@@ -96,9 +96,10 @@ describe('subagents registration', () => {
       expect(sections.subagents).toContain('configure subagents.allowedModels')
       expect(fixture.state.tools.get('spawn_agent')?.parameters).not.toHaveProperty('properties.model.enum')
       const spawn = asTool<SpawnTool>(fixture.state.tools.get('spawn_agent'))
-      const failure = yield* Effect.tryPromise(() =>
-        spawn.execute('1', { message: 'Go', model: 'p/a' }, undefined, undefined, toolContext(['p/a']))
-      ).pipe(Effect.match({ onFailure: (error) => error.cause, onSuccess: () => undefined }))
+      const failure = yield* Effect.tryPromise({
+        catch: (cause) => new Cause.UnknownError(cause),
+        try: () => spawn.execute('1', { message: 'Go', model: 'p/a' }, undefined, undefined, toolContext(['p/a'])),
+      }).pipe(Effect.match({ onFailure: (error) => error.cause, onSuccess: () => undefined }))
       expect(failure).toMatchObject({ _tag: 'ToolFailure', message: expect.stringContaining('Configure subagents.allowedModels') })
     })
   )

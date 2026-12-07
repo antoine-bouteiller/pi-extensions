@@ -208,7 +208,7 @@ const statusOpen = (id: string, message: string) =>
 const statusClear = (id: string) => `\x1b]7501;state=clear:id=${id}\x1b\\`
 
 describe('ask_user program status', () => {
-  it.effect('[VC-7] reports a blocked question record until the user answers, dismisses, or the call aborts', () =>
+  it.effect('reports a blocked question record until the user answers, dismisses, or the call aborts', () =>
     Effect.gen(function* () {
       const fixture = setup(undefined, { PI_PROGRAM_STATUS: '1' })
       const answered = fixture.tool.execute('status-1', params, undefined, undefined, fixture.tuiContext)
@@ -232,7 +232,7 @@ describe('ask_user program status', () => {
     })
   )
 
-  it.effect('[VC-7] clears the record when the dialog fails', () =>
+  it.effect('clears the record when the dialog fails', () =>
     Effect.gen(function* () {
       const fixture = setup(new Error('UI exploded'), { PI_PROGRAM_STATUS: '1' })
       yield* Effect.promise(() => fixture.tool.execute('status-4', params, undefined, undefined, fixture.tuiContext).catch(() => undefined))
@@ -240,7 +240,7 @@ describe('ask_user program status', () => {
     })
   )
 
-  it.effect('[VC-7] sends a multi-line question as one line truncated at 2048 UTF-8 bytes', () =>
+  it.effect('sends a multi-line question as one line truncated at 2048 UTF-8 bytes', () =>
     Effect.gen(function* () {
       const fixture = setup(undefined, { PI_PROGRAM_STATUS: '1' })
       const question = `  First line\nsecond ${'界'.repeat(1000)}`
@@ -255,7 +255,7 @@ describe('ask_user program status', () => {
     })
   )
 
-  it.effect('[VC-7] follows the program status gate', () =>
+  it.effect('follows the program status gate', () =>
     Effect.gen(function* () {
       const cases: [Record<string, string>, boolean][] = [
         [{ TERM_PROGRAM: 'rex' }, true],

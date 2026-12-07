@@ -246,7 +246,7 @@ const live = <Value, Failure>(name: string, body: () => Effect.Effect<Value, Fai
   it.live(name, () => Effect.scoped(body()).pipe(Effect.provide(Platform)), timeout)
 
 describe('sub-agent startup', () => {
-  live('[VC-10] starts pi in RPC mode without multiplexer variables and submits the raw task', () =>
+  live('starts pi in RPC mode without multiplexer variables and submits the raw task', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const result = yield* fixture.handlers.spawn(
@@ -349,7 +349,7 @@ describe('sub-agent startup', () => {
     })
   )
 
-  it.effect('[VC-10] fails after 30 seconds without a get_state answer and kills the child', () =>
+  it.effect('fails after 30 seconds without a get_state answer and kills the child', () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fixture = yield* harness()
@@ -374,7 +374,7 @@ describe('sub-agent startup', () => {
 })
 
 describe('sub-agent results', () => {
-  live('[VC-11] reports each settled run once as a steering subagent-result message', () =>
+  live('reports each settled run once as a steering subagent-result message', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const { agent_id: id } = yield* fixture.handlers.spawn({ message: 'Review', model: MODEL, name: 'Review' }, fixture.context())
@@ -416,7 +416,7 @@ describe('sub-agent results', () => {
     })
   )
 
-  live('[VC-14] reports a child that exits while a result is awaited, then forgets it', () =>
+  live('reports a child that exits while a result is awaited, then forgets it', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const { agent_id: id } = yield* fixture.handlers.spawn({ message: 'Review', model: MODEL }, fixture.context())
@@ -436,7 +436,7 @@ describe('sub-agent results', () => {
     })
   )
 
-  live('[VC-14] stays silent when an idle child exits without an awaited result', () =>
+  live('stays silent when an idle child exits without an awaited result', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'Review', model: MODEL }, fixture.context())
@@ -448,7 +448,7 @@ describe('sub-agent results', () => {
     })
   )
 
-  live('[VC-14] stops every child when the session scope closes', () =>
+  live('stops every child when the session scope closes', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'One', model: MODEL, name: 'One' }, fixture.context())
@@ -479,7 +479,7 @@ describe('sub-agent results', () => {
 })
 
 describe('sub-agent ownership', () => {
-  live('[VC-12] addresses only children of the calling session and reports their status', () =>
+  live('addresses only children of the calling session and reports their status', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const mine = yield* fixture.handlers.spawn({ message: 'Mine', model: MODEL, name: 'Mine' }, fixture.context())
@@ -533,7 +533,7 @@ describe('sub-agent ownership', () => {
 const countEntry = () => statusBar.list().find((entry) => entry.key === 'subagents')
 
 describe('running sub-agents', () => {
-  live('[VC-1] publishes the running count, and clears it at zero and at session end', () =>
+  live('publishes the running count, and clears it at zero and at session end', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const one = yield* fixture.handlers.spawn({ message: 'One', model: MODEL, name: 'One' }, fixture.context())
@@ -584,7 +584,7 @@ describe('running sub-agents', () => {
     })
   )
 
-  live('[CT-2] lists running children of the calling session in spawn order with their cwd and session file', () =>
+  live('lists running children of the calling session in spawn order with their cwd and session file', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const other = `${fixture.root}/other`
@@ -612,7 +612,7 @@ const overlayLines = (fixture: Effect.Success<ReturnType<typeof harness>>) =>
   (fixture.overlays[0]?.component.render(100) ?? []).map((line) => stripVTControlCharacters(line))
 
 describe('sub-agent viewer', () => {
-  live('[VC-3] lists the running children of this session and opens the chosen one in an overlay', () =>
+  live('lists the running children of this session and opens the chosen one in an overlay', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* openViewer(fixture.handlers, fixture.command())
@@ -633,7 +633,7 @@ describe('sub-agent viewer', () => {
     })
   )
 
-  live('[VC-5] sends nothing to the child and leaves tool expansion untouched while viewing', () =>
+  live('sends nothing to the child and leaves tool expansion untouched while viewing', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'A', model: MODEL, name: 'Scout' }, fixture.context())
@@ -654,7 +654,7 @@ describe('sub-agent viewer', () => {
     })
   )
 
-  live('[VC-6] keeps the transcript and marks the title exited when the viewed child exits', () =>
+  live('keeps the transcript and marks the title exited when the viewed child exits', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'A', model: MODEL, name: 'Scout' }, fixture.context())
@@ -681,7 +681,7 @@ describe('sub-agent viewer', () => {
 })
 
 describe('sub-agent dialogs', () => {
-  live('[VC-13] shows child dialogs one at a time with the child label and answers each child', () =>
+  live('shows child dialogs one at a time with the child label and answers each child', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'A', model: MODEL, name: 'Alpha' }, fixture.context())
@@ -704,7 +704,7 @@ describe('sub-agent dialogs', () => {
     })
   )
 
-  live('[VC-13] returns selections and input, and cancels dismissed dialogs', () =>
+  live('returns selections and input, and cancels dismissed dialogs', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       yield* fixture.handlers.spawn({ message: 'A', model: MODEL, name: 'Alpha' }, fixture.context())
@@ -724,7 +724,7 @@ describe('sub-agent dialogs', () => {
     })
   )
 
-  live('[VC-13] dismisses an open dialog when its child is closed, and ignores fire-and-forget requests', () =>
+  live('dismisses an open dialog when its child is closed, and ignores fire-and-forget requests', () =>
     Effect.gen(function* () {
       const fixture = yield* harness()
       const { agent_id: id } = yield* fixture.handlers.spawn({ message: 'A', model: MODEL, name: 'Alpha' }, fixture.context())
@@ -738,7 +738,7 @@ describe('sub-agent dialogs', () => {
     })
   )
 
-  live('[VC-13] answers cancelled at once when the parent has no UI', () =>
+  live('answers cancelled at once when the parent has no UI', () =>
     Effect.gen(function* () {
       const fixture = yield* harness({ hasUI: false })
       yield* fixture.handlers.spawn({ message: 'A', model: MODEL }, fixture.context())

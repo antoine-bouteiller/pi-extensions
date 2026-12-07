@@ -1,24 +1,11 @@
+import { base, effect, options } from '@antoine-bouteiller/devkit'
 import { recommended } from '@effect/tsgo/oxlint-presets'
 import { defineConfig } from 'oxlint'
 
 export default defineConfig({
-  categories: {
-    correctness: 'error',
-    perf: 'error',
-    style: 'error',
-    suspicious: 'error',
-  },
-  env: {
-    builtin: true,
-    commonjs: true,
-    node: true,
-  },
-  extends: [recommended],
+  extends: [recommended, base, effect],
   jsPlugins: [{ name: 'pi-extensions', specifier: './oxlint/index.ts' }],
-  options: {
-    typeAware: true,
-    typeCheck: true,
-  },
+  options,
   overrides: [
     {
       files: ['src/**'],
@@ -75,6 +62,8 @@ export default defineConfig({
         'effecttsgo/process-env': 'off',
         // Tests are application entry points: each spec provides its own layer, so scope lifetimes don't apply.
         'effecttsgo/strict-effect-provide': 'off',
+        // Assertions read `expect(yield* effect)`.
+        'effecttsgo/yield-in-call-argument': 'off',
         // Specs must write `null` literals to exercise the nullish predicates and the Pi payloads that use them.
         'unicorn/no-null': 'off',
       },
@@ -82,71 +71,8 @@ export default defineConfig({
   ],
   plugins: ['typescript', 'unicorn', 'import', 'node', 'effecttsgo'],
   rules: {
-    // Restriction
-    complexity: ['error', 15],
-    // Pi calls tool `execute(toolCallId, params, signal, onUpdate, ctx)` positionally, so 5 is the framework's floor.
-    'max-params': ['error', 5],
-    'no-array-for-each': 'error',
-    'no-console': 'error',
-    'no-empty': 'error',
-    'no-empty-function': 'error',
-    'no-explicit-any': 'error',
-    'no-non-null-assertion': 'error',
-    'no-unused-expressions': 'error',
-    'no-unused-vars': 'error',
-    'prefer-modern-math-apis': 'error',
-    'prefer-number-properties': 'error',
-
-    // Pedantic
-    'no-deprecated': 'error',
-    'no-negated-condition': 'error',
-    'prefer-string-replace-all': 'error',
-
-    // Suspicious
-    'no-unassigned-import': 'off',
-    // `_tag` is Effect's discriminant on Exit, Cause, and tagged errors — reading it is public API.
-    'no-underscore-dangle': ['error', { allow: ['_tag'] }],
-
-    // Style
-    'consistent-type-specifier-style': ['error', 'prefer-inline'],
-    'custom-error-definition': 'off',
-    'exports-last': 'off',
     'filename-case': ['error', { cases: { snakeCase: true } }],
-    'func-names': ['error', 'as-needed', { generators: 'never' }],
-    'group-exports': 'off',
-    'init-declarations': 'off',
-    'max-nested-calls': 'off',
-    'max-statements': 'off',
-    'new-cap': 'off',
     'no-array-method-this-argument': 'off',
-    'no-await-in-loop': 'off',
-    'no-continue': 'off',
-    'no-magic-numbers': 'off',
-    'no-named-export': 'off',
-    'no-nodejs-modules': 'off',
-    // Synchronous Pi/TUI callbacks have to bridge through `Effect.runSync` and `Schema.*Sync`.
-    'no-sync': 'off',
-    'no-ternary': 'off',
-    'one-var': 'off',
-    'prefer-default-export': 'off',
-    'sort-imports': 'off',
     'sort-keys': ['error', 'asc', { allowLineSeparatedGroups: true, natural: true }],
-    'throw-new-error': 'off',
-
-    /*
-     * Pipeable data-last overloads are for library APIs composed through `pipe`. Nothing in this
-     * package is ever called data-last, so the rule only produced `Function.dual` boilerplate.
-     */
-    'effecttsgo/missing-pipeable-signature': 'off',
-    // FileSystem, Path, Crypto, HTTP, and the platform layers have no stable alternative.
-    'effecttsgo/unstable-api-usage': 'off',
-
-    'pi-extensions/no-conditional-empty-object-spread': 'error',
-    'pi-extensions/no-known-value-widening': 'error',
-    'pi-extensions/no-module-mocking': 'error',
-    'pi-extensions/no-object-parameters': 'error',
-    'pi-extensions/no-shape-in-symbol-names': 'error',
-    'pi-extensions/no-unknown-type-aliases': 'error',
-    'pi-extensions/no-unsafe-dictionary-type': 'error',
   },
 })

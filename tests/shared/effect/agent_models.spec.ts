@@ -27,7 +27,7 @@ const fixture = Effect.gen(function* () {
 })
 
 describe('Agent model settings', () => {
-  it.scoped('[VC-19] reads the subagents block', () =>
+  it.scoped('reads the subagents block', () =>
     Effect.gen(function* () {
       const { fs, globalPath, options } = yield* fixture
       yield* fs.writeFileString(globalPath, jsonText({ subagents: { allowedModels: ['p/b'] } }))

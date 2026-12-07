@@ -165,7 +165,7 @@ describe('meridian session affinity', () => {
     })
   )
 
-  it.effect('[VC-10] loads regardless of Meridian health and only publishes a warning status while it is down', () =>
+  it.effect('loads regardless of Meridian health and only publishes a warning status while it is down', () =>
     Effect.gen(function* () {
       const notifications: string[] = []
       yield* activateWith('https://meridian.example.test', healthClient(503), () => notifications.length > 0, notifications)

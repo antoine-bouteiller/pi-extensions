@@ -271,7 +271,7 @@ describe('background poll', () => {
     })
   )
 
-  it.live('[VC-9] ticks live status in parentheses, then suppresses completion and clears status when the session shuts down', () =>
+  it.live('ticks live status in parentheses, then suppresses completion and clears status when the session shuts down', () =>
     Effect.gen(function* () {
       const fixture = setup((_command, _args, options) =>
         promiseFromEffect(

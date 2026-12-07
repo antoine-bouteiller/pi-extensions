@@ -159,7 +159,7 @@ describe('status panel', () => {
     })
   )
 
-  it.effect('[VC-2] shows shared status entries in the footer and re-renders when one is published', () =>
+  it.effect('shows shared status entries in the footer and re-renders when one is published', () =>
     Effect.gen(function* () {
       const panel = harness()
       yield* panel.activate()

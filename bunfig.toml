@@ -2,8 +2,4 @@
 coverageReporter = ["text", "lcov"]
 
 [fmt]
-printWidth = 150
-semi = false
-singleQuote = true
-sortImports = true
-trailingComma = "es5"
+config = "node_modules/@antoine-bouteiller/devkit/dist/fmt.json"

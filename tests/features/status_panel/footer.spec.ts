@@ -79,7 +79,7 @@ describe('renderFooterLine', () => {
     })
   )
 
-  it.effect('[VC-2] lists shared status entries in tone color before the metrics', () =>
+  it.effect('lists shared status entries in tone color before the metrics', () =>
     Effect.sync(() => {
       const statuses = [
         { key: 'feature:x', priority: 10, text: 'x failed', tone: 'error' as const },

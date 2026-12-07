@@ -123,7 +123,7 @@ const viewerContext = ({ agents, selections }: ViewerHarness, mode = 'tui') => {
 }
 
 describe('/subagents', () => {
-  it.live('[VC-4.1] shows the persisted conversation, expands tools in place, and follows the file as it grows', () =>
+  it.live('shows the persisted conversation, expands tools in place, and follows the file as it grows', () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem
@@ -216,7 +216,7 @@ const scrolledOverlay = () => {
 }
 
 describe('transcript overlay', () => {
-  it('[VC-7] handles every wheel event, scrolling by its delta and never past the end', () => {
+  it('handles every wheel event, scrolling by its delta and never past the end', () => {
     const overlay = scrolledOverlay()
     const end = overlay.scroll.scrollTop
     expect(end).toBeGreaterThan(3)
@@ -227,7 +227,7 @@ describe('transcript overlay', () => {
     expect(overlay.scroll.scrollTop).toBe(end)
   })
 
-  it('[VC-8] draws a jump-to-latest label while scrolled up, and both its click and key return to the newest message', () => {
+  it('draws a jump-to-latest label while scrolled up, and both its click and key return to the newest message', () => {
     const overlay = scrolledOverlay()
     const lines = () => plain(overlay.render(80))
     expect(lines().join('\n')).not.toContain('Jump to latest message')

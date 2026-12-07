@@ -38,10 +38,13 @@ const isClaudeAuthError = (message: MessageEndEvent['message']): message is Assi
 
 /** Resolves to whether `claude auth login` exited successfully in a floating pane over Pi's own window. */
 const loginInFloatingPane = (pi: ExtensionAPI, target: RexTarget, signal: AbortSignal | undefined): Effect.Effect<boolean> => {
-  const exec = (args: string[], execSignal?: AbortSignal) => Effect.tryPromise(() => pi.exec(target.bin, args, { signal: execSignal }))
+  const exec = (args: string[], execSignal?: AbortSignal) =>
+    Effect.tryPromise({ catch: (cause) => new Cause.UnknownError(cause), try: () => pi.exec(target.bin, args, { signal: execSignal }) })
   const request = <Schema extends TSchema>(args: string[], schema: Schema) =>
     exec(args).pipe(
-      Effect.flatMap((result) => Effect.try(() => (result.code === 0 ? parseJsonText(result.stdout) : undefined))),
+      Effect.flatMap((result) =>
+        Effect.try({ catch: (cause) => new Cause.UnknownError(cause), try: () => (result.code === 0 ? parseJsonText(result.stdout) : undefined) })
+      ),
       Effect.filterOrFail(
         (value): value is Static<Schema> => Value.Check(schema, value),
         () => new Cause.UnknownError(undefined, `rex ${args[0]} returned an unexpected response`)

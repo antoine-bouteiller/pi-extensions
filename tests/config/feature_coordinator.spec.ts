@@ -243,7 +243,7 @@ describe('feature coordinator', () => {
     })
   )
 
-  it.effect('[VC-10] registers an icon-free descriptor and reports its failure as plain text', () =>
+  it.effect('registers an icon-free descriptor and reports its failure as plain text', () =>
     Effect.gen(function* () {
       const fixture = createFakePi()
       const descriptor: FeatureDescriptor = {
