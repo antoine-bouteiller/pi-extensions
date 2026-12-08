@@ -1,8 +1,12 @@
 import { type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
 import { getOrCreateProcessRuntime } from '../../../../src/config/runtime.js'
-import { feature } from '../../../../src/features/provider_retry/index.js'
+import { feature, type ProviderRetryDependencies } from '../../../../src/features/provider_retry/index.js'
 
-export default function registerProviderRetry(pi: ExtensionAPI): void {
-  feature().implementation.register(pi, getOrCreateProcessRuntime())
-}
+export const providerRetryExtension =
+  (dependencies?: ProviderRetryDependencies) =>
+  (pi: ExtensionAPI): void => {
+    feature({ dependencies }).implementation.register(pi, getOrCreateProcessRuntime())
+  }
+
+export default providerRetryExtension()

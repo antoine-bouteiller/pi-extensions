@@ -25,7 +25,7 @@ src/
 │   ├── meridian_session_affinity/{index,affinity,scrub}.ts
 │   ├── peers/{index,peers,rex}.ts
 │   ├── prompt_rewind/{index,rewind}.ts
-│   ├── provider_retry/{index,retry}.ts
+│   ├── provider_retry/{index,offline,retry}.ts
 │   ├── rules/{index,rules}.ts
 │   ├── status_panel/{index,panel,editor,footer,render,state}.ts
 │   ├── subagents/{index,subagents,rpc,viewer}.ts

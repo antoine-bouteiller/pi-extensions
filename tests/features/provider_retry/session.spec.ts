@@ -14,7 +14,7 @@ import { Effect, FileSystem } from 'effect'
 import { jsonText } from '#shared/utils/json'
 import { join } from '#shared/utils/path'
 
-import registerProviderRetry from './fixtures/extension.js'
+import registerProviderRetry, { providerRetryExtension } from './fixtures/extension.js'
 
 const GENERIC_ERROR = 'An error occurred while processing the request'
 const MODEL = 'fake-model'
@@ -170,10 +170,32 @@ const retryExtension: InlineExtension = {
   name: 'provider-retry',
 }
 
+const STALL = 'server error: {"type":"error","error":{"type":"upstream_timeout","message":"Upstream stalled: no data for 150607ms"}}'
+const STALL_LIMIT_PREFIX = 'Upstream stalled with no data for 1003994ms — the 3rd consecutive stall on this session (limit 90000ms).'
+
+/** Answers each probe from `results`, repeating the last one; `onWaiting` fires once the wait loop probes again. */
+const offlineProbe = (results: readonly boolean[], onWaiting?: () => void) => {
+  let calls = 0
+  const isOnline = Effect.sync(() => {
+    calls += 1
+    if (calls > 1) {
+      onWaiting?.()
+    }
+    return results[Math.min(calls - 1, results.length - 1)] ?? false
+  })
+  return { calls: () => calls, isOnline }
+}
+
+const offlineExtension = (isOnline: Effect.Effect<boolean>): InlineExtension => ({
+  factory: providerRetryExtension({ isOnline, pollInterval: 1, stallCooldown: 0 }),
+  name: 'provider-retry',
+})
+
 const run = (
   failure: ProviderFailure,
   options: {
     readonly baseDelayMs?: number
+    readonly extension?: InlineExtension
     readonly failures?: number
     readonly maxRetries?: number
     readonly retryEnabled?: boolean
@@ -194,7 +216,7 @@ const run = (
       createHarness({
         agentDir,
         baseDelayMs: options.baseDelayMs,
-        extensionFactories: [retryExtension],
+        extensionFactories: [options.extension ?? retryExtension],
         maxRetries: options.maxRetries ?? 2,
         providerUrl: provider.url,
         retryEnabled: options.retryEnabled,
@@ -304,6 +326,49 @@ describe('provider retry session integration', () => {
         })
       )
     )
+  )
+
+  it.scoped('holds a stalled turn while offline, then retries it once', () =>
+    Effect.gen(function* () {
+      for (const failure of [{ message: STALL }, { message: `${STALL_LIMIT_PREFIX} The retry limit has been reached.`, status: 400 }]) {
+        const probe = offlineProbe([false, false, true])
+        const { harness, provider } = yield* run(failure, { extension: offlineExtension(probe.isOnline) })
+        expect(probe.calls()).toBe(3)
+        expect(provider.requests()).toBe(2)
+        expect(retryStarts(harness.events)).toBe(1)
+        expect(assistant(harness.session)).toMatchObject({ stopReason: 'stop' })
+        harness.session.dispose()
+      }
+    })
+  )
+
+  it.scoped(
+    'cancels while waiting for the network',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: 'provider-retry-session-' })
+        const provider = yield* Effect.acquireRelease(
+          Effect.sync(() => startFakeProvider([{ message: STALL }])),
+          (active) => Effect.sync(active.close)
+        )
+        const agentDir = join(root, 'agent')
+        yield* fs.makeDirectory(agentDir, { recursive: true })
+        const waiting = Promise.withResolvers<void>()
+        const probe = offlineProbe([false], () => waiting.resolve())
+        const harness = yield* Effect.promise(() =>
+          createHarness({ agentDir, extensionFactories: [offlineExtension(probe.isOnline)], maxRetries: 2, providerUrl: provider.url })
+        )
+        const prompt = harness.session.prompt('hello')
+        yield* Effect.promise(() => waiting.promise)
+        yield* Effect.promise(() => harness.session.abort())
+        yield* Effect.promise(() => prompt)
+        expect(provider.requests()).toBe(1)
+        expect(retryStarts(harness.events)).toBe(0)
+        expect(harness.session.isIdle).toBe(true)
+        harness.session.dispose()
+      }),
+    20_000
   )
 
   it.scoped('honors retry.enabled false', () =>

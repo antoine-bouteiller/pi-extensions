@@ -7,6 +7,12 @@ const CLAUDE_AUTH_ERROR = /Failed to authenticate|OAuth session expired/i
 // SDKs often throw before after_provider_response, retaining the HTTP status only in their error text.
 const HTTP_ERROR = /^(?:Error:\s*)?(?:HTTP\s+)?(?<status>[345]\d{2})(?=[:\s]|$)|^(?:Error:\s*)?[\w -]*API error \((?<prefixedStatus>[345]\d{2})\):/i
 
+/** Pi natively retries this prefix, so it keeps Pi's quota/overflow exclusions, retry budget, and cancellation in charge. */
+export const markRetryable = (message: AssistantMessage): AssistantMessage => {
+  const errorMessage = message.errorMessage ?? 'Unknown provider error'
+  return errorMessage.startsWith(RETRY_PREFIX) ? message : { ...message, errorMessage: `${RETRY_PREFIX}${errorMessage}` }
+}
+
 export const classifyProviderError = ({ message }: MessageEndEvent, responseStatus?: number): { message: AssistantMessage } | undefined => {
   if (message.role !== 'assistant' || message.stopReason !== 'error') {
     return undefined
@@ -24,6 +30,5 @@ export const classifyProviderError = ({ message }: MessageEndEvent, responseStat
     return undefined
   }
 
-  // Preserve the diagnostic so Pi's native quota/overflow exclusions, retry budget, and cancellation still apply.
-  return { message: { ...message, errorMessage: `${RETRY_PREFIX}${errorMessage}` } }
+  return { message: markRetryable(message) }
 }
