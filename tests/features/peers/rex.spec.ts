@@ -74,7 +74,9 @@ const harness = Effect.gen(function* () {
     [SESSION, 'pi-extensions'],
     [OTHER_SESSION, 'other'],
   ])
+  const tabs = new Set<string>()
   const state = { appear: true, next: 1 }
+  const sessionOf = (target: string) => (sessions.has(target) ? target : [...sessions].find(([, label]) => label === target)?.[0])
   const writePresence = (block: string, data: PresenceFields) =>
     Bun.write(presenceFile(agentDir, block), jsonText({ block_id: block, cwd: '/project', pid: process.pid, rex_session: SESSION, ...data }))
   const created = (session: string) => {
@@ -83,7 +85,7 @@ const harness = Effect.gen(function* () {
     return block
   }
   const rename = async (args: string[]) => {
-    const window = calls.findLast((call) => call.args[0] === 'new' || call.args[1] === 'new')
+    const window = calls.findLast((call) => call.args[0] === 'new' || call.args[0] === 'split' || call.args[1] === 'new')
     const inbox = window === undefined ? undefined : inboxArgument(window.args)
     if (state.appear && inbox !== undefined) {
       await writePresence(args[4] ?? '', { inbox, rex_session: args[3] ?? '' })
@@ -103,13 +105,30 @@ const harness = Effect.gen(function* () {
       (args) => {
         const session = `session:created-${state.next++}`
         sessions.set(session, args[1] ?? '')
+        tabs.add(`${session}\n${args[5]}`)
         return ok({ initial_windows: [{ block_ids: [created(session)] }], session_id: session })
       },
     ],
     [
+      'split',
+      (args) => {
+        const session = sessionOf(args[2] ?? '')
+        if (session === undefined) {
+          return notFound(`session target "${args[2]}"`)
+        }
+        return tabs.has(`${session}\n${args[4]}`) ? ok({ block_ids: [created(session)] }) : notFound(`window "${args[4]}"`)
+      },
+    ],
+    [
       'window new',
-      (args) =>
-        sessions.has(args[3] ?? '') ? ok({ block_ids: [created(args[3] ?? '')], window_id: 'window:new' }) : notFound(`session target "${args[3]}"`),
+      (args) => {
+        const session = sessionOf(args[3] ?? '')
+        if (session === undefined) {
+          return notFound(`session target "${args[3]}"`)
+        }
+        tabs.add(`${session}\n${args[4]}`)
+        return ok({ block_ids: [created(session)], window_id: 'window:new' })
+      },
     ],
   ])
   const reply = (args: string[]) => {
@@ -355,6 +374,36 @@ describe('Rex peers', () => {
       fixture.calls.length = 0
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
       expect(operations()).toEqual(['window new', `new ${name}`, 'block rename'])
+    })
+  )
+
+  it.scoped('opens in a named session and tab, splitting an existing tab and creating a missing session or tab', () =>
+    Effect.gen(function* () {
+      const fixture = yield* harness
+      yield* activateCaller(fixture)
+      const placements = () => {
+        const placed = fixture.calls.filter(({ args }) => args[0] !== 'block').map(({ args }) => args.slice(0, args.indexOf('--json')))
+        fixture.calls.length = 0
+        return placed
+      }
+      yield* fixture.handlers.open({ ...task, tab: 'agents' }, context())
+      expect(placements()).toEqual([
+        ['split', '-s', SESSION, '-w', 'agents', '--focus=false', '-c', '/project'],
+        ['window', 'new', '-s', SESSION, 'agents', '--focus=false', '-c', '/project'],
+      ])
+      yield* fixture.handlers.open({ ...task, name: 'Review', tab: 'agents' }, context())
+      expect(fixture.calls.at(-1)?.args).toEqual(['block', 'rename', '-s', SESSION, 'block:new-2', 'Review'])
+      expect(placements()).toEqual([['split', '-s', SESSION, '-w', 'agents', '--focus=false', '-c', '/project']])
+      yield* fixture.handlers.open({ ...task, session: 'other' }, context())
+      expect(placements()).toEqual([['window', 'new', '-s', 'other', task.model, '--focus=false', '-c', '/project']])
+      yield* fixture.handlers.open({ ...task, session: 'scratch', tab: 'agents' }, context())
+      expect(placements()).toEqual([
+        ['split', '-s', 'scratch', '-w', 'agents', '--focus=false', '-c', '/project'],
+        ['window', 'new', '-s', 'scratch', 'agents', '--focus=false', '-c', '/project'],
+        ['new', 'scratch', '-c', '/project', '--window', 'agents'],
+      ])
+      yield* fixture.handlers.open({ ...task, session: 'scratch', tab: 'agents' }, context())
+      expect(placements()).toEqual([['split', '-s', 'scratch', '-w', 'agents', '--focus=false', '-c', '/project']])
     })
   )
 

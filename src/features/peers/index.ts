@@ -139,7 +139,7 @@ export const feature = ((options: FeatureOptions<PeerDependencies> = {}) => {
         const registerOpen = (models: string[], notes: string[]) =>
           pi.registerTool<typeof OpenAgentParams, OpenResult>({
             description:
-              'Open an independent top-level Pi agent with a task in a new Rex tab, without moving focus. Its results are not reported back. Requires Rex.',
+              'Open an independent top-level Pi agent with a task in a new Rex tab, or a split of a named tab, without moving focus. Its results are not reported back. Requires Rex.',
             execute: execute(({ params, ctx, signal }) => result(operations.open(params, ctx, signal)), { interruptOnAbort: false }),
             label: 'Open Agent',
             name: 'open_agent',
@@ -162,6 +162,7 @@ export const feature = ((options: FeatureOptions<PeerDependencies> = {}) => {
               'Use open_agent only when the user asks for a separate, independent agent they will follow in its own tab. For delegated work whose result you need, use spawn_agent instead.',
               'The opened agent works on its own: nothing it produces is reported back to you, and it is not listed by list_agents. Include everything it needs in the task. Choose a model only from the allowed, available models; subagents.allowedModels is mandatory.',
               'Set cwd only when the user asks for an agent in another folder or project; the agent then opens in a session for that folder, reused by later opens there.',
+              'Set session or tab only when the user names a Rex session or tab to open the agent in. A named tab that exists gets a split; otherwise a tab with that name is created.',
             ],
             promptSnippet: 'Open an independent Pi agent in a new Rex tab',
             renderCall: (args, theme, context) =>

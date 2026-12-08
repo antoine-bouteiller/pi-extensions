@@ -27,7 +27,7 @@ const SessionsSchema = Type.Object({ sessions: Type.Array(Type.Object({ label: T
 const StatusSchema = Type.Object({
   records: Type.Array(Type.Object({ effective_app: Type.Optional(Type.String()), id: Type.Optional(Type.String()), state: Type.String() })),
 })
-const CreatedWindowSchema = Type.Object({ block_ids: Type.Array(Type.String(), { minItems: 1 }) })
+const CreatedBlocksSchema = Type.Object({ block_ids: Type.Array(Type.String(), { minItems: 1 }) })
 const CreatedSessionSchema = Type.Object({
   initial_windows: Type.Array(Type.Object({ block_ids: Type.Array(Type.String(), { minItems: 1 }) }), { minItems: 1 }),
   session_id: Type.String(),
@@ -201,31 +201,54 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
       return { group: session, id: block, status: 'working' } satisfies Peer
     })
 
-  const openWindow = (ctx: ExtensionContext, label: string, directory: string | undefined, command: string[]) =>
+  /**
+   * Splits the requested tab, else opens a new tab, in the requested session, else the folder's session, else the
+   * caller's. A missing requested or folder session is created.
+   */
+  const place = (ctx: ExtensionContext, label: string, openRequest: OpenRequest, command: string[]) =>
     Effect.gen(function* () {
       const path = yield* Path
+      const { directory, session: requested, tab } = openRequest
       const target = directory ?? ctx.cwd
+      const key = `${ctx.sessionManager.getSessionFile()}\n${directory}`
       const inSession = (rexSession: string) =>
-        exec(ctx.cwd, ['window', 'new', '-s', rexSession, label, '--focus=false', '-c', target, '--json', '--', ...command])
-      const createSession = (key: string) =>
-        request(ctx.cwd, ['new', path.basename(target), '-c', target, '--window', label, '--json', '--', ...command], CreatedSessionSchema).pipe(
-          Effect.tap((created) => Effect.sync(() => sessions.set(key, created.session_id))),
+        Effect.gen(function* () {
+          if (tab !== undefined) {
+            const split = yield* exec(ctx.cwd, ['split', '-s', rexSession, '-w', tab, '--focus=false', '-c', target, '--json', '--', ...command])
+            if (!isNotFound(split)) {
+              return split
+            }
+          }
+          return yield* exec(ctx.cwd, ['window', 'new', '-s', rexSession, tab ?? label, '--focus=false', '-c', target, '--json', '--', ...command])
+        })
+      const createSession = () =>
+        request(
+          ctx.cwd,
+          ['new', requested ?? path.basename(target), '-c', target, '--window', tab ?? label, '--json', '--', ...command],
+          CreatedSessionSchema
+        ).pipe(
+          Effect.tap((created) =>
+            Effect.sync(() => {
+              if (requested === undefined) {
+                sessions.set(key, created.session_id)
+              }
+            })
+          ),
           Effect.map((created) => ({ block: created.initial_windows[0]?.block_ids[0] ?? '', session: created.session_id }))
         )
-      const known = directory === undefined ? session : sessions.get(`${ctx.sessionManager.getSessionFile()}\n${directory}`)
-      const key = `${ctx.sessionManager.getSessionFile()}\n${directory}`
+      const known = requested ?? (directory === undefined ? session : sessions.get(key))
       if (known === undefined) {
-        return yield* createSession(key)
+        return yield* createSession()
       }
       const result = yield* inSession(known)
-      if (directory !== undefined && isNotFound(result)) {
-        return yield* createSession(key)
+      if (known !== session && isNotFound(result)) {
+        return yield* createSession()
       }
       if (result.code !== 0 || result.killed) {
         return yield* failed(result)
       }
       const created = parseOrUndefined(result.stdout)
-      if (!Value.Check(CreatedWindowSchema, created)) {
+      if (!Value.Check(CreatedBlocksSchema, created)) {
         return yield* peerError('Rex returned an unexpected response.')
       }
       return { block: created.block_ids[0] ?? '', session: known }
@@ -330,7 +353,7 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
               if (signal?.aborted === true) {
                 return yield* peerError('Cancelled before creating a tab.')
               }
-              return yield* openWindow(ctx, label, openRequest.directory, command)
+              return yield* place(ctx, label, openRequest, command)
             })
           )
           .pipe(Effect.tapError(() => fs.remove(opened, { recursive: true }).pipe(Effect.ignore)))
