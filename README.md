@@ -72,11 +72,13 @@ children.
 Inside Rex (`REX_SESSION` and `REX_BLOCK` set), the `peers` feature exposes these tools.
 Elsewhere, they fail with a message.
 
-- `open_agent({model,message,name?,thinking?,cwd?})` opens one new tab in the caller's Rex
-  session, without moving focus, runs an independent top-level Pi there, and gives it the task. The
-  tab is labelled with `name`, else the model. `cwd` elsewhere opens the tab in a session named
-  after the folder, reused for later opens and recreated when gone. The
-  opened agent's results are not reported back.
+- `open_agent({model,message,name?,thinking?,cwd?,session?,tab?})` opens one new tab in the
+  caller's Rex session, without moving focus, runs an independent top-level Pi there, and gives it
+  the task. The pane is labelled with `name`, else the model, and a new tab takes the same label.
+  `cwd` elsewhere opens the tab in a session named after the folder, reused for later opens and
+  recreated when gone. `session` names a Rex session by label or ID instead, created with that
+  label when missing. `tab` names a tab in that session: the agent opens as a split of it, or in a
+  new tab with that label when missing. The opened agent's results are not reported back.
 - `discover_agents()` lists every other top-level Pi agent, across all sessions, with its pane ID,
   session label, cwd, and status. A pending background poll or running sub-agent counts as working.
 - `message_peer({pane_id,message})` sends a message to one of them without waiting for a response.
