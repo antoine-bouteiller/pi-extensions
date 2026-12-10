@@ -30,6 +30,7 @@ interface TestContext {
 }
 
 interface Tool {
+  name: string
   execute: (toolCallId: string, params: JsonObject, signal: AbortSignal | undefined, onUpdate: undefined, ctx: TestContext) => Promise<ToolResult>
   renderCall: (args: JsonObject, theme: Theme, context: { expanded: boolean }) => Component
   renderResult: (result: ToolResult, options: { expanded: boolean; isPartial: boolean }, theme: Theme, context: { isError: boolean }) => Component
@@ -52,7 +53,7 @@ const asPollExec =
     })
 
 const setup = (exec: Exec, environment: Record<string, string> = {}, mode = 'tui') => {
-  let tool: Tool | undefined
+  const tools = new Map<string, Tool>()
   const handlers = new Map<string, Handler>()
   const messages: { message: JsonObject; options: JsonObject }[] = []
   const notifications: { message: string; level: string }[] = []
@@ -77,7 +78,7 @@ const setup = (exec: Exec, environment: Record<string, string> = {}, mode = 'tui
     asExtensionApi({
       on: (event: string, handler: Handler) => handlers.set(event, handler),
       registerTool: (definition: Tool) => {
-        tool = definition
+        tools.set(definition.name, definition)
       },
       sendMessage: (message: JsonObject, options: JsonObject) => {
         messages.push({ message, options })
@@ -97,14 +98,16 @@ const setup = (exec: Exec, environment: Record<string, string> = {}, mode = 'tui
     },
   }
 
-  if (tool === undefined) {
-    throw new Error('background-poll did not register a tool')
+  const tool = tools.get('background_poll')
+  const stopTool = tools.get('background_poll_stop')
+  if (tool === undefined || stopTool === undefined) {
+    throw new Error('background-poll did not register its tools')
   }
 
   const activate = () =>
     runtime.runPromise(descriptor.implementation.activate?.({ reason: 'startup', type: 'session_start' }, asExtensionContext(ctx)) ?? Effect.void)
   const deactivate = () => runtime.runPromise(descriptor.implementation.deactivate?.(asExtensionContext(ctx), 'shutdown') ?? Effect.void)
-  return { activate, ctx, deactivate, handlers, messages, notifications, roots, sent: messageSent.promise, statuses, tool, writes }
+  return { activate, ctx, deactivate, handlers, messages, notifications, roots, sent: messageSent.promise, statuses, stopTool, tool, writes }
 }
 
 const startSession = (fixture: ReturnType<typeof setup>): Promise<void> => fixture.activate()
@@ -295,6 +298,62 @@ describe('background poll', () => {
       expect(
         yield* Effect.promise(() => rejectionMessage(fixture.tool.execute('late', { command: 'check-status' }, undefined, undefined, fixture.ctx)))
       ).toBe('Cannot register a background poll during shutdown')
+    })
+  )
+
+  it.effect('stops a pending poll without waking the agent and clears its status', () =>
+    Effect.gen(function* () {
+      const started = deferred<void>()
+      const aborted = deferred<void>()
+      const fixture = setup(
+        (_command, _args, options) =>
+          promiseFromEffect(
+            Effect.callback<{ stdout: string; stderr: string; code: number }>((resume) => {
+              started.resolve(undefined)
+              options.signal?.addEventListener(
+                'abort',
+                () => {
+                  aborted.resolve(undefined)
+                  resume(Effect.succeed({ code: 1, stderr: 'stopped', stdout: '' }))
+                },
+                { once: true }
+              )
+            })
+          ),
+        { PI_PROGRAM_STATUS: '1' }
+      )
+      yield* Effect.promise(() => startSession(fixture))
+      yield* Effect.promise(() => fixture.tool.execute('pending', { command: 'check', label: 'deploy' }, undefined, undefined, fixture.ctx))
+      expect(fixture.statuses.at(-1)).toBe('1 background poll (0s)')
+      yield* Effect.promise(() => started.promise)
+
+      const result = yield* Effect.promise(() => fixture.stopTool.execute('stop', { task_id: 'poll-pending' }, undefined, undefined, fixture.ctx))
+      yield* Effect.promise(() => aborted.promise)
+
+      expect(result.content[0].text).toContain('Stopped background poll poll-pending (deploy)')
+      expect(fixture.statuses.at(-1)).toBeUndefined()
+      expect(fixture.writes).toEqual([programStatusWorking('background_poll/1', 'deploy'), programStatusClear('background_poll/1')])
+      expect(fixture.messages).toHaveLength(0)
+    })
+  )
+
+  it.effect('rejects stopping an unknown poll and lists the running ones', () =>
+    Effect.gen(function* () {
+      const fixture = setup(() => promiseFromEffect(Effect.never))
+      yield* Effect.promise(() => startSession(fixture))
+      expect(
+        yield* Effect.promise(() =>
+          rejectionMessage(fixture.stopTool.execute('stop', { task_id: 'poll-missing' }, undefined, undefined, fixture.ctx))
+        )
+      ).toBe('No running background poll poll-missing. No polls are running.')
+
+      yield* Effect.promise(() => fixture.tool.execute('a', { command: 'check' }, undefined, undefined, fixture.ctx))
+      expect(
+        yield* Effect.promise(() =>
+          rejectionMessage(fixture.stopTool.execute('stop', { task_id: 'poll-missing' }, undefined, undefined, fixture.ctx))
+        )
+      ).toBe('No running background poll poll-missing. Running: poll-a.')
+      yield* Effect.promise(fixture.deactivate)
     })
   )
 

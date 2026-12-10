@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { Clock, Context, Deferred, Effect, Exit, HashMap, Option, Ref, Scope, Semaphore } from 'effect'
+import { Clock, Context, Deferred, Effect, Exit, Fiber, HashMap, Option, Ref, Scope, Semaphore } from 'effect'
 import { type Static, Type } from 'typebox'
 
 import { ToolFailure } from '#shared/effect/errors'
@@ -36,6 +36,12 @@ export const BackgroundPollParams = Type.Object({
 })
 
 type BackgroundPollInput = Static<typeof BackgroundPollParams>
+
+export const BackgroundPollStopParams = Type.Object({
+  task_id: Type.String({ description: 'Task id returned by background_poll, for example poll-<id>.' }),
+})
+
+type BackgroundPollStopInput = Static<typeof BackgroundPollStopParams>
 
 interface PollResultDetails {
   taskId: string
@@ -189,13 +195,18 @@ export const runPollLoop = (options: PollLoopOptions): Effect.Effect<PollLoopRes
     }
   })
 
+interface PollTask {
+  readonly fiber: Fiber.Fiber<void>
+  readonly label: string
+  readonly startedAt: number
+}
+
 interface PollStateFields {
   readonly mutex: Semaphore.Semaphore
   readonly programStatus: WorkingRecords
   readonly sessionScope: Ref.Ref<Option.Option<Scope.Closeable>>
   readonly shuttingDown: Ref.Ref<boolean>
-  /** Task id → start time (ms), used for the live elapsed time in the status bar. */
-  readonly tasks: Ref.Ref<HashMap.HashMap<string, number>>
+  readonly tasks: Ref.Ref<HashMap.HashMap<string, PollTask>>
 }
 
 class PollState extends Context.Service<PollState, PollStateFields>()('pi-extensions/features/background_poll/poll/PollState') {}
@@ -216,7 +227,7 @@ export const formatElapsed = (ms: number): string => {
 const updateStatus = (state: PollStateFields, ctx: ExtensionContext): Effect.Effect<void> =>
   Effect.gen(function* () {
     const tasks = yield* Ref.get(state.tasks)
-    const startTimes = [...HashMap.values(tasks)]
+    const startTimes = [...HashMap.values(tasks)].map((task) => task.startedAt)
     const now = yield* Clock.currentTimeMillis
     yield* Effect.sync(() => {
       const count = startTimes.length
@@ -346,14 +357,40 @@ const registerPoll = (
             })
           )
         )
-        yield* Effect.forkIn(loop, sessionScope)
-        yield* Ref.update(state.tasks, HashMap.set(taskId, startedAt))
+        const fiber = yield* Effect.forkIn(loop, sessionScope)
+        yield* Ref.update(state.tasks, HashMap.set(taskId, { fiber, label, startedAt }))
         yield* updateStatus(state, ctx)
         yield* Deferred.succeed(start, undefined)
         return undefined
       })
     )
   })
+
+const stopPoll = (taskId: string): Effect.Effect<PollStopResult, ToolFailure, PollState> =>
+  Effect.gen(function* () {
+    const state = yield* PollState
+    return yield* state.mutex.withPermits(1)(
+      Effect.gen(function* () {
+        const tasks = yield* Ref.get(state.tasks)
+        const task = HashMap.get(tasks, taskId)
+        if (Option.isNone(task)) {
+          const running = [...HashMap.keys(tasks)]
+          const message = `No running background poll ${taskId}. ${running.length === 0 ? 'No polls are running.' : `Running: ${running.join(', ')}.`}`
+          return yield* ToolFailure.make({ message })
+        }
+        yield* Fiber.interrupt(task.value.fiber)
+        return {
+          content: [{ text: `Stopped background poll ${taskId} (${task.value.label}). It will not wake the agent.`, type: 'text' as const }],
+          details: { label: task.value.label, taskId },
+        }
+      })
+    )
+  })
+
+export interface PollStopResult {
+  readonly content: { type: 'text'; text: string }[]
+  readonly details: { label: string; taskId: string }
+}
 
 export interface PollRegistration {
   readonly content: { type: 'text'; text: string }[]
@@ -376,6 +413,7 @@ export interface PollHandlers {
   ) => Effect.Effect<PollRegistration, ToolFailure>
   readonly startSession: Effect.Effect<void>
   readonly stopSession: (ctx: ExtensionContext) => Effect.Effect<void>
+  readonly stopTask: (params: BackgroundPollStopInput) => Effect.Effect<PollStopResult, ToolFailure>
 }
 
 export const makePollHandlers = (pi: ExtensionAPI, programStatus: WorkingRecords, exec: PollExec = makePollExec(pi)): PollHandlers => {
@@ -384,7 +422,7 @@ export const makePollHandlers = (pi: ExtensionAPI, programStatus: WorkingRecords
     programStatus,
     sessionScope: Ref.makeUnsafe<Option.Option<Scope.Closeable>>(Option.none()),
     shuttingDown: Ref.makeUnsafe(false),
-    tasks: Ref.makeUnsafe(HashMap.empty<string, number>()),
+    tasks: Ref.makeUnsafe(HashMap.empty<string, PollTask>()),
   }
 
   return {
@@ -418,5 +456,6 @@ export const makePollHandlers = (pi: ExtensionAPI, programStatus: WorkingRecords
       ),
     startSession: startSession.pipe(Effect.provideService(PollState, pollState)),
     stopSession: (ctx) => stopSession(ctx).pipe(Effect.provideService(PollState, pollState)),
+    stopTask: (params) => stopPoll(params.task_id.trim()).pipe(Effect.provideService(PollState, pollState)),
   }
 }

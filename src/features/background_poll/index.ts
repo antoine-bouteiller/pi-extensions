@@ -8,7 +8,14 @@ import { type FeatureOptions, type FeaturePlugin } from '#shared/effect/feature'
 import { makeToolExecutor } from '#shared/effect/runtime'
 import { makeWorkingRecords, type StatusOutput, stdoutOutput } from '#shared/state/program_status'
 
-import { BackgroundPollParams, makePollHandlers, type PollExec, type PollRegistration } from './poll.js'
+import {
+  BackgroundPollParams,
+  BackgroundPollStopParams,
+  makePollHandlers,
+  type PollExec,
+  type PollRegistration,
+  type PollStopResult,
+} from './poll.js'
 
 interface PollDependencies {
   readonly exec?: PollExec
@@ -74,6 +81,15 @@ export const feature = ((options: FeatureOptions<PollDependencies> = {}) => {
               : `\n${theme.fg('dim', keyHint('app.tools.expand', 'to expand'))}`
             return new Text(text, 0, 0)
           },
+        })
+        pi.registerTool<typeof BackgroundPollStopParams, PollStopResult['details']>({
+          description: 'Stop a pending background poll by task id. A stopped poll never wakes the agent.',
+          execute: makeToolExecutor(runtime)(({ params }) => pollHandlers.stopTask(params)),
+          label: 'Background Poll Stop',
+          name: 'background_poll_stop',
+          parameters: BackgroundPollStopParams,
+          promptGuidelines: ['Use background_poll_stop when a pending poll is no longer needed, for example when the user changes direction.'],
+          promptSnippet: 'Stop a pending background poll that is no longer needed',
         })
       },
     },
