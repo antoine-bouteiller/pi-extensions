@@ -96,7 +96,11 @@ const harness = Effect.gen(function* () {
     ['block call', (args) => ok({ records: blocks.get(args[5] ?? '')?.records ?? [] })],
     [
       'block inspect',
-      (args) => (blocks.has(args[4] ?? '') ? ok({ block: { block_id: args[4] }, session_id: args[3] }) : notFound(`block target "${args[4]}"`)),
+      (args) => {
+        const id = (args[2] === '-s' ? args[4] : args[2]) ?? ''
+        const found = blocks.get(id)
+        return found === undefined ? notFound(`block target "${id}"`) : ok({ block: { block_id: id }, session_id: found.session })
+      },
     ],
     ['block rename', rename],
     ['ls', () => ok({ sessions: [...sessions].map(([session_id, label]) => ({ label, session_id })) })],
@@ -147,7 +151,7 @@ const harness = Effect.gen(function* () {
       return reply(args)
     },
   })
-  const environment = makeEnvironment({ REX_BIN_DIR: '/opt/rex/bin', REX_BLOCK: CALLER, REX_SESSION: SESSION })
+  const environment = makeEnvironment({ REX_BIN_DIR: '/opt/rex/bin', REX_BLOCK: CALLER })
   const backend = makeRexBackend(fake.pi, environment, { agentDir, alive: (pid) => pid !== DEAD_PID })
   const handlers = makePeerHandlers(backend, () => Effect.succeed({ allowedModels: [task.model], modelNotes: {} }))
   return { agentDir, backend, blocks, calls, fake, fs, handlers, sessions, state, writePresence }
@@ -204,7 +208,7 @@ describe('Rex presence and inbox', () => {
       })
       yield* Scope.close(scope, Exit.void)
       expect(yield* fixture.fs.exists(presenceFile(fixture.agentDir, CALLER))).toBe(false)
-      expect(fixture.calls).toEqual([])
+      expect(fixture.calls.map(({ args }) => args)).toEqual([['block', 'inspect', CALLER, '--json']])
     })
   )
 
@@ -217,7 +221,7 @@ describe('Rex presence and inbox', () => {
       yield* fixture.fs.writeFileString(`${inbox}/0000000000001-a.json`, jsonText({ text: 'first' }))
       yield* fixture.fs.writeFileString(`${inbox}/0000000000003-c.json.tmp`, jsonText({ text: 'partial' }))
       let idle = true
-      const backend = makeRexBackend(fixture.fake.pi, makeEnvironment({ PI_REX_INBOX: inbox, REX_BLOCK: CALLER, REX_SESSION: SESSION }), {
+      const backend = makeRexBackend(fixture.fake.pi, makeEnvironment({ PI_REX_INBOX: inbox, REX_BLOCK: CALLER }), {
         agentDir: fixture.agentDir,
       })
       const scope = yield* Scope.make()
@@ -330,6 +334,7 @@ describe('Rex peers', () => {
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
+      fixture.calls.length = 0
       expect(yield* fixture.handlers.open({ ...task, name: 'Review', thinking: 'high' }, context())).toEqual({
         model: task.model,
         pane_id: 'block:new-1',
@@ -363,6 +368,7 @@ describe('Rex peers', () => {
     Effect.gen(function* () {
       const fixture = yield* harness
       yield* activateCaller(fixture)
+      fixture.calls.length = 0
       const directory = yield* fixture.fs.realPath(yield* fixture.fs.makeTempDirectoryScoped())
       const name = directory.slice(directory.lastIndexOf('/') + 1)
       const operations = () => fixture.calls.map(({ args }) => args.slice(0, 2).join(' '))

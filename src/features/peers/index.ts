@@ -39,7 +39,7 @@ export interface PeerDependencies {
 }
 
 const selectBackend = (pi: ExtensionAPI, environment: EnvApi, dependencies: PeerDependencies): PeerBackend | undefined => {
-  if (environment.all.REX_SESSION !== undefined && environment.all.REX_BLOCK !== undefined) {
+  if (environment.all.REX_BLOCK !== undefined) {
     return makeRexBackend(pi, environment, {
       agentDir: dependencies.agentDir ?? getAgentDir(),
       ...(dependencies.alive !== undefined && { alive: dependencies.alive }),

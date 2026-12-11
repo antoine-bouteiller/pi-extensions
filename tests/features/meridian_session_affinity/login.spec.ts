@@ -7,7 +7,7 @@ import { Effect } from 'effect'
 import { implementation } from '@/features/meridian_session_affinity/index.js'
 
 const MERIDIAN = 'http://127.0.0.1:3456'
-const REX = { REX_BLOCK: 'block:pi', REX_SESSION: 'session:1' }
+const REX = { REX_BLOCK: 'block:pi' }
 const authError = {
   message: {
     errorMessage: 'Claude Code returned an error result: Failed to authenticate: OAuth session expired and could not be refreshed',
@@ -26,7 +26,7 @@ const createHarness = (options: { environment?: Record<string, string>; waitCode
       calls.push(args)
       switch (args[0]) {
         case 'block': {
-          return { code: 0, stderr: '', stdout: JSON.stringify({ block: { window_id: 'window:pi' } }) }
+          return { code: 0, stderr: '', stdout: JSON.stringify({ block: { window_id: 'window:pi' }, session_id: 'session:1' }) }
         }
         case 'api': {
           return {
@@ -54,7 +54,7 @@ describe('meridian login retry', () => {
       const results = yield* Effect.promise(() => fixture.emit('message_end', authError, context()))
 
       expect(results).toEqual(retried)
-      expect(calls[0]).toEqual(['block', 'inspect', '-s', 'session:1', 'block:pi', '--json'])
+      expect(calls[0]).toEqual(['block', 'inspect', 'block:pi', '--json'])
       expect(calls[1]?.slice(0, 4)).toEqual(['api', 'call', '-s', 'session:1'])
       expect(JSON.parse(calls[1]?.[5] ?? '')).toMatchObject({
         focus: true,
