@@ -475,6 +475,23 @@ describe('background poll', () => {
     })
   )
 
+  it.effect('ends the poll on the fail-fast exit code without waiting for the deadline', () =>
+    Effect.gen(function* () {
+      const fixture = setup(() => Promise.resolve({ code: 99, stderr: '', stdout: 'conclusion: failure' }))
+      yield* Effect.promise(() => startSession(fixture))
+
+      yield* Effect.promise(() =>
+        fixture.tool.execute('ci', { command: 'check-ci', label: 'ci', timeout_seconds: 3600 }, undefined, undefined, fixture.ctx)
+      )
+      yield* Effect.promise(() => fixture.sent)
+
+      expect(fixture.messages[0].message.content).toContain('Background poll reported a failure: ci')
+      expect(fixture.messages[0].message.content).toContain('conclusion: failure')
+      expect(fixture.messages[0].message.details).toMatchObject({ attempts: 1, exitCode: 99, outcome: 'failed' })
+      expect(fixture.notifications[0]?.level).toBe('warning')
+    })
+  )
+
   it.effect('ends the poll only when the command itself fails to run', () =>
     Effect.gen(function* () {
       const result = yield* runPollLoop({

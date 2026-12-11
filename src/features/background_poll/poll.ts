@@ -13,10 +13,12 @@ const status = createStatusChannel('background-poll', { priority: 20, tone: 'mut
 const DEFAULT_INTERVAL_SECONDS = 10
 const DEFAULT_TIMEOUT_SECONDS = 60 * 60
 const POLL_COMMAND_TIMEOUT_MS = 30_000
+/** Avoids codes that commonly mean "not ready yet", such as 3 from `systemctl is-active`. */
+export const FAIL_FAST_EXIT_CODE = 99
 
 export const BackgroundPollParams = Type.Object({
   command: Type.String({
-    description: 'Shell command to run repeatedly. Exit 0 means the awaited result is ready; any other exit code retries.',
+    description: `Shell command to run repeatedly. Exit 0 when the awaited result is ready, exit ${FAIL_FAST_EXIT_CODE} when it has failed or can never become ready, and any other code while it is still pending. Print the observed state.`,
   }),
   interval_seconds: Type.Optional(
     Type.Number({
@@ -49,7 +51,7 @@ interface PollResultDetails {
   command: string
   attempts: number
   elapsedMs: number
-  outcome: 'completed' | 'timed-out' | 'error'
+  outcome: 'completed' | 'failed' | 'timed-out' | 'error'
   exitCode?: number
 }
 
@@ -171,7 +173,7 @@ export const runPollLoop = (options: PollLoopOptions): Effect.Effect<PollLoopRes
       }
 
       lastOutput = formatPollOutput(commandResult.success.stdout, commandResult.success.stderr)
-      if (commandResult.success.code === 0) {
+      if (commandResult.success.code === 0 || commandResult.success.code === FAIL_FAST_EXIT_CODE) {
         const completedAt = yield* Clock.currentTimeMillis
         return {
           details: {
@@ -180,7 +182,7 @@ export const runPollLoop = (options: PollLoopOptions): Effect.Effect<PollLoopRes
             elapsedMs: completedAt - startedAt,
             exitCode: commandResult.success.code,
             label: options.label,
-            outcome: 'completed' as const,
+            outcome: commandResult.success.code === 0 ? ('completed' as const) : ('failed' as const),
             taskId: options.taskId,
           },
           output: lastOutput,
@@ -244,6 +246,7 @@ const STATUS_TICK = '1 second'
 const OUTCOME_HEADLINES = {
   completed: 'Background poll completed',
   error: 'Background poll failed',
+  failed: 'Background poll reported a failure',
   'timed-out': 'Background poll timed out',
 }
 
