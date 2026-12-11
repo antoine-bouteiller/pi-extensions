@@ -16,21 +16,23 @@ const RETRY_PREFIX = 'server error: '
 const LOGIN_COMMAND = ['claude', 'auth', 'login']
 const LAYER_BOUNDS = [0.15, 0.15, 0.7, 0.7]
 
-const InspectedBlockSchema = Type.Object({ block: Type.Object({ window_id: Type.String({ minLength: 1 }) }) })
+const InspectedBlockSchema = Type.Object({
+  block: Type.Object({ window_id: Type.String({ minLength: 1 }) }),
+  session_id: Type.String({ minLength: 1 }),
+})
 const CreatedLayerSchema = Type.Object({ block_ids: Type.Array(Type.String(), { minItems: 1 }), layer_id: Type.String({ minLength: 1 }) })
 
 interface RexTarget {
   readonly bin: string
   readonly block: string
-  readonly session: string
 }
 
 const rexTarget = (env: EnvApi): RexTarget | undefined => {
-  const { REX_BIN_DIR, REX_BLOCK, REX_SESSION } = env.all
-  if (REX_BLOCK === undefined || REX_BLOCK === '' || REX_SESSION === undefined || REX_SESSION === '') {
+  const { REX_BIN_DIR, REX_BLOCK } = env.all
+  if (REX_BLOCK === undefined || REX_BLOCK === '') {
     return undefined
   }
-  return { bin: REX_BIN_DIR === undefined ? 'rex' : `${REX_BIN_DIR}/rex`, block: REX_BLOCK, session: REX_SESSION }
+  return { bin: REX_BIN_DIR === undefined ? 'rex' : `${REX_BIN_DIR}/rex`, block: REX_BLOCK }
 }
 
 const isClaudeAuthError = (message: MessageEndEvent['message']): message is AssistantMessage =>
@@ -52,22 +54,23 @@ const loginInFloatingPane = (pi: ExtensionAPI, target: RexTarget, signal: AbortS
     )
 
   return Effect.gen(function* () {
-    const inspected = yield* request(['block', 'inspect', '-s', target.session, target.block, '--json'], InspectedBlockSchema)
+    const inspected = yield* request(['block', 'inspect', target.block, '--json'], InspectedBlockSchema)
+    const session = inspected.session_id
     const layout = { block: { flavor: 'com.superlogical.terminal.shell', label: 'claude login', options: { command: LOGIN_COMMAND } } }
     const layer = yield* request(
       [
         'api',
         'call',
         '-s',
-        target.session,
+        session,
         'session.new_layer',
         jsonText({ bounds: LAYER_BOUNDS, focus: true, layout, window_id: inspected.block.window_id }),
       ],
       CreatedLayerSchema
     )
-    const waited = yield* exec(['wait', '-s', target.session, layer.block_ids[0]], signal)
+    const waited = yield* exec(['wait', '-s', session, layer.block_ids[0]], signal)
     if (signal?.aborted === true || waited.killed) {
-      yield* exec(['api', 'call', '-s', target.session, 'session.close_layer', jsonText({ layer_id: layer.layer_id })]).pipe(Effect.ignore)
+      yield* exec(['api', 'call', '-s', session, 'session.close_layer', jsonText({ layer_id: layer.layer_id })]).pipe(Effect.ignore)
       return false
     }
     return waited.code === 0

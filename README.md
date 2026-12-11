@@ -69,7 +69,7 @@ children.
 
 ### Peers
 
-Inside Rex (`REX_SESSION` and `REX_BLOCK` set), the `peers` feature exposes these tools.
+Inside Rex (`REX_BLOCK` set), the `peers` feature exposes these tools.
 Elsewhere, they fail with a message.
 
 - `open_agent({model,message,name?,thinking?,cwd?,session?,tab?})` opens one new tab in the

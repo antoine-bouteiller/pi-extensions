@@ -23,6 +23,7 @@ const PresenceSchema = Type.Object({
 })
 type Presence = Static<typeof PresenceSchema>
 const InboxMessageSchema = Type.Object({ text: Type.String() })
+const InspectedBlockSchema = Type.Object({ session_id: Type.String({ minLength: 1 }) })
 const SessionsSchema = Type.Object({ sessions: Type.Array(Type.Object({ label: Type.Optional(Type.String()), session_id: Type.String() })) })
 const StatusSchema = Type.Object({
   records: Type.Array(Type.Object({ effective_app: Type.Optional(Type.String()), id: Type.Optional(Type.String()), state: Type.String() })),
@@ -102,7 +103,6 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
   const rex = environment.all.REX_BIN_DIR === undefined ? 'rex' : `${environment.all.REX_BIN_DIR}/rex`
   const alive = options.alive ?? processAlive
   const block = environment.all.REX_BLOCK ?? ''
-  const session = environment.all.REX_SESSION ?? ''
   const root = `${options.agentDir}/peers/rex`
   const presenceFile = (blockId: string) => `${root}/presence/${blockId.replaceAll(':', '_')}.json`
   /** Keyed by parent session and target directory. */
@@ -195,17 +195,17 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
   const caller = () =>
     Effect.gen(function* () {
       const own = yield* readPresence(block)
-      if (block === '' || session === '' || Option.isNone(own) || own.value.pid !== process.pid || own.value.rex_session !== session) {
+      if (block === '' || Option.isNone(own) || own.value.pid !== process.pid) {
         return yield* peerError('Rex does not identify this block as the current Pi session.')
       }
-      return { group: session, id: block, status: 'working' } satisfies Peer
+      return { group: own.value.rex_session, id: block, status: 'working' } satisfies Peer
     })
 
   /**
    * Splits the requested tab, else opens a new tab, in the requested session, else the folder's session, else the
    * caller's. A missing requested or folder session is created.
    */
-  const place = (ctx: ExtensionContext, label: string, openRequest: OpenRequest, command: string[]) =>
+  const place = (ctx: ExtensionContext, session: string, label: string, openRequest: OpenRequest, command: string[]) =>
     Effect.gen(function* () {
       const path = yield* Path
       const { directory, session: requested, tab } = openRequest
@@ -269,9 +269,11 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
   return {
     activate: (ctx) =>
       Effect.gen(function* () {
-        if (ctx.mode !== 'tui' || block === '' || session === '') {
+        if (ctx.mode !== 'tui' || block === '') {
           return
         }
+        // Rex exports the block but not its session.
+        const { session_id: session } = yield* request(ctx.cwd, ['block', 'inspect', block, '--json'], InspectedBlockSchema)
         const fs = yield* FileSystem
         const random = yield* SecureRandom
         inbox ??= environment.all.PI_REX_INBOX ?? `${root}/inbox/${process.pid}-${yield* random.uuidV4()}`
@@ -328,7 +330,7 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
     name: 'rex',
     open: (ctx, openRequest: OpenRequest, signal) =>
       Effect.gen(function* () {
-        yield* caller()
+        const self = yield* caller()
         const fs = yield* FileSystem
         const random = yield* SecureRandom
         const label = openRequest.name ?? `${openRequest.provider}/${openRequest.model}`
@@ -353,7 +355,7 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
               if (signal?.aborted === true) {
                 return yield* peerError('Cancelled before creating a tab.')
               }
-              return yield* place(ctx, label, openRequest, command)
+              return yield* place(ctx, self.group, label, openRequest, command)
             })
           )
           .pipe(Effect.tapError(() => fs.remove(opened, { recursive: true }).pipe(Effect.ignore)))

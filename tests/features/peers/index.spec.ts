@@ -113,7 +113,7 @@ describe('peers registration', () => {
       const fixture = createFakePi()
       const descriptor = feature({
         dependencies: { agentDir },
-        environment: makeEnvironment({ PI_SUBAGENT: '1', REX_BLOCK: 'block:1', REX_SESSION: 'session:1' }),
+        environment: makeEnvironment({ PI_SUBAGENT: '1', REX_BLOCK: 'block:1' }),
       })
       descriptor.implementation.register(fixture.pi, runtime)
       expect(fixture.state.tools.size).toBe(0)
@@ -185,7 +185,7 @@ describe('peers registration', () => {
       })
       feature({
         dependencies: { loadSettings: () => Effect.succeed({ allowedModels: ['p/m'], modelNotes: {} }) },
-        environment: makeEnvironment({ REX_BLOCK: 'block:only' }),
+        environment: makeEnvironment({ REX_SESSION: 'session:only' }),
       }).implementation.register(fixture.pi, runtime)
       const ctx = toolContext(['p/m'])
       const expected = { _tag: 'ToolFailure', message: 'These tools require Pi to run inside Rex.' }
