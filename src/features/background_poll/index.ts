@@ -11,6 +11,7 @@ import { makeWorkingRecords, type StatusOutput, stdoutOutput } from '#shared/sta
 import {
   BackgroundPollParams,
   BackgroundPollStopParams,
+  FAIL_FAST_EXIT_CODE,
   makePollHandlers,
   type PollExec,
   type PollRegistration,
@@ -48,7 +49,7 @@ export const feature = ((options: FeatureOptions<PollDependencies> = {}) => {
           name: 'background_poll',
           parameters: BackgroundPollParams,
           promptGuidelines: [
-            'Use background_poll for long-running external work that can be checked with a repeatable shell command. Make the command exit 0 only when the awaited result is ready, then end the response; background_poll wakes the agent automatically.',
+            `Use background_poll for long-running external work that can be checked with a repeatable shell command. The command must exit 0 when the awaited result is ready and ${FAIL_FAST_EXIT_CODE} when the work has failed or can never succeed, such as a failed or cancelled job; any other code retries until the timeout. Print the observed state, then end the response; background_poll wakes the agent automatically.`,
             'Do not manually poll after registering background_poll. Call background_poll in a tool-only turn after finishing all other immediate work so the agent can stop until the result arrives.',
           ],
           promptSnippet: 'Wait for an asynchronous condition without repeatedly polling or keeping the agent running',

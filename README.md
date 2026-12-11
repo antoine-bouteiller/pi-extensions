@@ -13,7 +13,7 @@ pi install git:github.com/antoine-bouteiller/pi-extensions
 ## Features
 
 - `ask_user` — Multiple-choice questions during a turn.
-- `background_poll` — Background shell polling with completion notifications. The agent can cancel a pending poll with `background_poll_stop`. In Rex, the session shows as working while a poll waits.
+- `background_poll` — Background shell polling with completion notifications. The command exits 0 when the result is ready, and 99 when the work has failed, which wakes the agent without waiting for the timeout. Any other exit code retries. The agent can cancel a pending poll with `background_poll_stop`. In Rex, the session shows as working while a poll waits.
 - `claude_code` — Load Claude commands as temporary Pi skills.
 - `copy_soft_wrap` — In fullscreen mode (`tuiMode: "fullscreen"`), rejoin rows that Pi wrapped at the right edge of a message when you copy a mouse selection. A row is rejoined only when it reaches that edge and the next row's first word would not have fit on it, so intentional line breaks in prose are kept. Blank lines, headings, list items, block quotes, tables, rules, fenced code, and indentation changes also keep their breaks. A long word or URL broken mid-token is rejoined without a space, and the `outputPad` margin is removed from each row. Rows inside tool output, which has a narrower edge, keep their breaks. Regular mode is not affected: the terminal owns its selection. Adapted from [pi-copy-soft-wrap](https://github.com/hburaktasyurek/pi-copy-soft-wrap) (MIT, see `THIRD_PARTY_NOTICES.md`).
 - `hashline` — Hash-anchored file reads and writes that reject stale edits.
