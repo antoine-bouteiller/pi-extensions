@@ -249,6 +249,31 @@ describe('status panel', () => {
     })
   )
 
+  it.effect('sends the skill name and arguments to the title model even when the expanded skill exceeds the input limit', () =>
+    Effect.gen(function* () {
+      const panel = harness('tui', { reply: 'Implement Authentication Spec', setting: 'anthropic/claude-haiku-4-5' })
+      const prompt = `<skill name="implement" location="/skills/implement/SKILL.md">\nReferences are relative to /skills/implement.\n\n${'Read and implement the spec.\n'.repeat(150)}\n</skill>\n\ndocs/authentication.spec.md\nKeep the existing login flow.`
+      yield* panel.activate()
+      yield* panel.emit('before_agent_start', { messageType: 'user', prompt })
+      yield* panel.replyTitle()
+      expect(panel.titleRequests).toEqual([
+        { model: 'anthropic/claude-haiku-4-5', prompt: '/skill:implement docs/authentication.spec.md\nKeep the existing login flow.' },
+      ])
+    })
+  )
+
+  it.effect('keeps the skill instructions as title context when the invocation has no arguments', () =>
+    Effect.gen(function* () {
+      const panel = harness('tui', { reply: 'Commit Staged Changes', setting: 'anthropic/claude-haiku-4-5' })
+      const prompt =
+        '<skill name="conventional-commit" location="/skills/conventional-commit/SKILL.md">\nWrite a conventional commit for staged changes.\n</skill>'
+      yield* panel.activate()
+      yield* panel.emit('before_agent_start', { messageType: 'user', prompt })
+      yield* panel.replyTitle()
+      expect(panel.titleRequests).toEqual([{ model: 'anthropic/claude-haiku-4-5', prompt }])
+    })
+  )
+
   it.effect('keeps a name the session already has or gets while the title is pending', () =>
     Effect.gen(function* () {
       const named = harness('tui', { reply: 'Generated', setting: 'anthropic/claude-haiku-4-5' })
