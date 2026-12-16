@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 
 import { type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { Effect, Exit, Fiber, Schema, Scope, Semaphore } from 'effect'
+import { Effect, Exit, Fiber, Schema, Scope, Semaphore, Stream } from 'effect'
 import { SecureRandom } from 'effect/crypto/SecureRandom'
+import { ChildProcess } from 'effect/process'
 import { type Static, Type } from 'typebox'
 import { Value } from 'typebox/value'
 
@@ -159,10 +160,36 @@ const textOf = (message: AssistantEnd): string =>
         .trim()
 
 /** Rex variables would put the child into discovery. */
-const childEnvironment = (environment: EnvApi) => ({
-  ...Object.fromEntries(Object.entries(environment.all).filter(([key]) => !key.startsWith('REX_'))),
+const childEnvironment = (env: EnvApi['all']) => ({
+  ...Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('REX_'))),
   PI_SUBAGENT: '1',
 })
+
+// Keep shell startup off the RPC pipes. The explicit cd fires directory hooks such as direnv.
+const projectEnvironment = (shell: string, cwd: string, env: EnvApi['all']) =>
+  Effect.gen(function* () {
+    const script = `cd -- "$PI_SUBAGENT_CWD" && printf '\\0' && exec /usr/bin/env -0 -u PI_SUBAGENT_CWD`
+    const handle = yield* ChildProcess.make(shell, ['-ilc', script], {
+      cwd,
+      env: { ...env, PI_SUBAGENT_CWD: cwd },
+      extendEnv: false,
+      stderr: 'ignore',
+      stdin: 'ignore',
+    })
+    const output = yield* handle.stdout.pipe(Stream.decodeText(), Stream.mkString)
+    const entries = output.split('\0').slice(1, -1)
+    if ((yield* handle.exitCode) !== 0 || entries.length === 0) {
+      return yield* fail(`Could not load the shell environment in ${cwd}.`)
+    }
+    return childEnvironment(
+      Object.fromEntries(
+        entries.map((entry) => {
+          const separator = entry.indexOf('=')
+          return [entry.slice(0, separator), entry.slice(separator + 1)]
+        })
+      )
+    )
+  }).pipe(Effect.scoped)
 
 export interface SubagentOptions {
   readonly agentDir: string
@@ -515,7 +542,10 @@ export const makeSubagentHandlers = (pi: ExtensionAPI, environment: EnvApi, opti
           CHILD_PROMPT,
         ]
         const started = yield* Effect.gen(function* () {
-          const rpc = yield* startRpc('pi', args, { cwd, env: childEnvironment(environment), onRecord: onRecord(child) })
+          const shell = environment.all.SHELL
+          const inherited = childEnvironment(environment.all)
+          const env = directory === undefined || shell === undefined || shell === '' ? inherited : yield* projectEnvironment(shell, cwd, inherited)
+          const rpc = yield* startRpc('pi', args, { cwd, env, onRecord: onRecord(child) })
           child.rpc = rpc
           children.set(id, child)
           publishRunning()

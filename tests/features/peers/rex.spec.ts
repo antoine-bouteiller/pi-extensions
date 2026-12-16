@@ -345,8 +345,13 @@ describe('Rex peers', () => {
       expect(inbox).toMatch(new RegExp(`^${fixture.agentDir}/peers/rex/inbox/open-[0-9a-f-]{36}$`))
       expect(window?.inbox).toHaveLength(1)
       expect(yield* inboxFiles(fixture, inbox)).toEqual([{ text: `${header}\n\n${task.message}` }])
-      expect(window?.args.slice(0, 11)).toEqual(['window', 'new', '-s', SESSION, 'Review', '--focus=false', '-c', '/project', '--json', '--', 'env'])
-      expect(window?.args.slice(12, 21)).toEqual([
+      expect(window?.args.slice(0, 8)).toEqual(['window', 'new', '-s', SESSION, 'Review', '--focus=false', '-c', '/project'])
+      expect(window?.args.slice(8)).toEqual([
+        '--json',
+        '--interactive',
+        '--',
+        'env',
+        `PI_REX_INBOX=${inbox}`,
         'pi',
         '--provider',
         'azure-openai-responses',
@@ -373,7 +378,7 @@ describe('Rex peers', () => {
       const name = directory.slice(directory.lastIndexOf('/') + 1)
       const operations = () => fixture.calls.map(({ args }) => args.slice(0, 2).join(' '))
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
-      expect(fixture.calls[0]?.args.slice(0, 9)).toEqual(['new', name, '-c', directory, '--window', task.model, '--json', '--', 'env'])
+      expect(fixture.calls[0]?.args.slice(0, 9)).toEqual(['new', name, '-c', directory, '--window', task.model, '--json', '--interactive', '--'])
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
       expect(fixture.calls[2]?.args.slice(0, 8)).toEqual(['window', 'new', '-s', 'session:created-1', task.model, '--focus=false', '-c', directory])
       fixture.sessions.delete('session:created-1')
@@ -398,6 +403,7 @@ describe('Rex peers', () => {
         ['window', 'new', '-s', SESSION, 'agents', '--focus=false', '-c', '/project'],
       ])
       yield* fixture.handlers.open({ ...task, name: 'Review', tab: 'agents' }, context())
+      expect(fixture.calls[0]?.args.slice(8, 11)).toEqual(['--json', '--interactive', '--'])
       expect(fixture.calls.at(-1)?.args).toEqual(['block', 'rename', '-s', SESSION, 'block:new-2', 'Review'])
       expect(placements()).toEqual([['split', '-s', SESSION, '-w', 'agents', '--focus=false', '-c', '/project']])
       yield* fixture.handlers.open({ ...task, session: 'other' }, context())

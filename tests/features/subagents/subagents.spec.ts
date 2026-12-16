@@ -79,7 +79,7 @@ const waitUntil = (condition: Effect.Effect<boolean>, label: string) =>
   )
 const waitFor = (check: () => boolean, label: string) => waitUntil(Effect.sync(check), label)
 
-const harness = (options: { readonly hasUI?: boolean } = {}) =>
+const harness = (options: { readonly hasUI?: boolean; readonly profile?: string } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem
     const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'subagents-' }))
@@ -135,11 +135,15 @@ const harness = (options: { readonly hasUI?: boolean } = {}) =>
     const environment = makeEnvironment({
       ...process.env,
       FAKE_PI_DIR: root,
+      FAKE_PI_PATH: `${BIN}:${process.env.PATH}`,
+      HOME: root,
       PATH: `${BIN}:${process.env.PATH}`,
       PI_PROGRAM_STATUS: '1',
       REX_BLOCK: 'block:1',
       REX_SESSION: 'session:1',
+      SHELL: '/bin/bash',
     })
+    yield* fs.writeFileString(`${root}/.bash_profile`, `export PATH="$FAKE_PI_PATH"\n${options.profile ?? ''}`)
     const handlers = makeSubagentHandlers(fake.pi, environment, {
       agentDir: `${root}/agent`,
       loadSettings: () => Effect.succeed({ allowedModels: [MODEL], modelNotes: {} }),
@@ -299,6 +303,25 @@ describe('sub-agent startup', () => {
       expect(yield* fixture.handlers.list(fixture.context())).toEqual({
         agents: [{ agent_id: result.agent_id, awaiting_result: true, model: MODEL, name: 'Review', status: 'working' }],
       })
+    })
+  )
+
+  live('loads the interactive shell environment in another folder and isolates RPC from shell startup', () =>
+    Effect.gen(function* () {
+      const fixture = yield* harness({
+        profile: `if [[ $- == *i* ]]; then
+          printf 'shell banner'
+          export PROJECT_CONTEXT="cwd=$PWD"
+          export REX_BLOCK=from-profile PI_SUBAGENT=0
+        fi`,
+      })
+      const other = `${fixture.root}/other project`
+      yield* fixture.fs.makeDirectory(other)
+      yield* fixture.handlers.spawn({ cwd: other, message: 'Go', model: MODEL }, fixture.context())
+      const env = asResult<Record<string, string>>(parseJsonText(yield* fixture.fs.readFileString(`${fixture.childDir('default')}/env.json`)))
+      expect(env.PROJECT_CONTEXT).toBe(`cwd=${other}`)
+      expect(env.PI_SUBAGENT).toBe('1')
+      expect(env.REX_BLOCK).toBeUndefined()
     })
   )
 

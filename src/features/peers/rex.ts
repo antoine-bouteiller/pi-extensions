@@ -210,23 +210,20 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
       const path = yield* Path
       const { directory, session: requested, tab } = openRequest
       const target = directory ?? ctx.cwd
+      const launch = ['--json', '--interactive', '--', ...command]
       const key = `${ctx.sessionManager.getSessionFile()}\n${directory}`
       const inSession = (rexSession: string) =>
         Effect.gen(function* () {
           if (tab !== undefined) {
-            const split = yield* exec(ctx.cwd, ['split', '-s', rexSession, '-w', tab, '--focus=false', '-c', target, '--json', '--', ...command])
+            const split = yield* exec(ctx.cwd, ['split', '-s', rexSession, '-w', tab, '--focus=false', '-c', target, ...launch])
             if (!isNotFound(split)) {
               return split
             }
           }
-          return yield* exec(ctx.cwd, ['window', 'new', '-s', rexSession, tab ?? label, '--focus=false', '-c', target, '--json', '--', ...command])
+          return yield* exec(ctx.cwd, ['window', 'new', '-s', rexSession, tab ?? label, '--focus=false', '-c', target, ...launch])
         })
       const createSession = () =>
-        request(
-          ctx.cwd,
-          ['new', requested ?? path.basename(target), '-c', target, '--window', tab ?? label, '--json', '--', ...command],
-          CreatedSessionSchema
-        ).pipe(
+        request(ctx.cwd, ['new', requested ?? path.basename(target), '-c', target, '--window', tab ?? label, ...launch], CreatedSessionSchema).pipe(
           Effect.tap((created) =>
             Effect.sync(() => {
               if (requested === undefined) {

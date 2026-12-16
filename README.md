@@ -38,6 +38,8 @@ or workspace is created.
   returns its `agent_id`. `name` labels the child in results and dialogs. `thinking` sets its thinking
   level. `tools` restricts it to an allowlist (for example `["read","grep","find","ls"]`). `cwd`
   (absolute, `~/`-relative, or relative to the current directory) starts it in another folder.
+  Children inherit the parent's environment. When the folder changes and `SHELL` is set, Pi first
+  loads the interactive login shell's environment in that folder, separately from the RPC stream.
 - `send_message({agent_id,message})` sends a follow-up. It starts a new run when the child is idle
   and steers the current run otherwise.
 - `interrupt_agent({agent_id})` clears the child's queued messages and aborts its current run.
@@ -74,7 +76,8 @@ Elsewhere, they fail with a message.
 
 - `open_agent({model,message,name?,thinking?,cwd?,session?,tab?})` opens one new tab in the
   caller's Rex session, without moving focus, runs an independent top-level Pi there, and gives it
-  the task. The pane is labelled with `name`, else the model, and a new tab takes the same label.
+  the task. Rex reads the interactive shell startup files in the target folder before starting Pi.
+  The pane is labelled with `name`, else the model, and a new tab takes the same label.
   `cwd` elsewhere opens the tab in a session named after the folder, reused for later opens and
   recreated when gone. `session` names a Rex session by label or ID instead, created with that
   label when missing. `tab` names a tab in that session: the agent opens as a split of it, or in a
