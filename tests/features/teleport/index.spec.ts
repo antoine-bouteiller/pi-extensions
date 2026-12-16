@@ -24,13 +24,20 @@ const json = (value: Parameters<typeof jsonText>[0]) => ok(jsonText(value))
 const failed = (stderr: string): Result => ({ code: 1, stderr, stdout: '' })
 
 interface Scenario {
-  /** Overrides keyed by the git arguments joined with spaces. */
-  readonly git?: Readonly<Record<string, Result>>
   /** Answers to Rex prompts, in order: an item id, `{ text }`, or `{ why }` for no answer. */
   readonly answers: readonly (string | { readonly text: string } | { readonly why: string })[]
+  /** Overrides keyed by the git arguments joined with spaces. */
+  readonly git?: Readonly<Record<string, Result>>
+  /** Overrides keyed by the Rex command, such as `cp` or `kill`. */
+  readonly rex?: Readonly<Record<string, Result>>
   readonly remoteUrl?: string
   readonly checkout?: { readonly code: number; readonly output: string }
+  /** Whether Pi in the new pane reports its program status; otherwise it exits. */
+  readonly piStarts?: boolean
 }
+
+const STAGING = '/tmp/pi-teleport.abc'
+const missingAction = failed('Error: no action named "pi_prompt". Run "rex actions" to list them.')
 
 const localGit = (args: string[]): Result => {
   switch (args.join(' ')) {
@@ -71,6 +78,10 @@ const localGit = (args: string[]): Result => {
 const withoutGlobalOptions = (args: string[]) =>
   args.filter((arg, index) => arg !== '-S' && arg !== '--timeout' && args[index - 1] !== '-S' && args[index - 1] !== '--timeout')
 
+/** The JSON passed with `--args`. */
+const argsOf = (argv: readonly string[]) =>
+  asResult<{ argv?: string[]; items?: unknown; value?: string }>(parseJsonText(argv[argv.indexOf('--args') + 1] ?? '{}'))
+
 const harness = (scenario: Scenario) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem
@@ -79,27 +90,34 @@ const harness = (scenario: Scenario) =>
     yield* fs.writeFileString(sessionFile, '{}\n')
     const rexCalls: string[][] = []
     const answers = [...scenario.answers]
-    const answer = () => {
+    const prompt = () => {
       const next = answers.shift()
       if (next === undefined) {
         return json({ why: 'timeout' })
       }
       return json(typeof next === 'object' && 'why' in next ? next : { value: next })
     }
-    const lua = (argv: string[]) => {
-      const request = asResult<{ argv?: string[] }>(parseJsonText(argv[argv.indexOf('--args') + 1] ?? '{}'))
-      if (request.argv === undefined) {
-        return answer()
+    /** `rex.exec.session` on the host, told apart by the shell script it runs. */
+    const onHost = (argv: readonly string[]) => {
+      const [program, , script = '', , requested = ''] = argv
+      if (program === 'rm') {
+        return json({ code: 0, output: '' })
       }
-      if (request.argv.length === 5) {
-        return json({ code: 0, output: `top /srv/app\nremote origin ${scenario.remoteUrl ?? 'https://github.com/me/app'}` })
+      if (script.startsWith('mktemp')) {
+        return json({ code: 0, output: STAGING })
+      }
+      if (script.includes('rev-parse --show-toplevel')) {
+        const resolved = requested.replace(/^~\/code/, '/srv')
+        return json({ code: 0, output: `dir ${resolved}\ntop /srv/app\nremote origin ${scenario.remoteUrl ?? 'https://github.com/me/app'}` })
       }
       return json(scenario.checkout ?? { code: 0, output: '' })
     }
-    const created = json({ block_ids: ['block:created'] })
+    const started = scenario.piStarts ?? true
+    const created = json({ block_ids: ['block:pi'] })
     const replies = new Map<string, (argv: string[]) => Result>([
-      ['block call', () => json({ foreground: { cwd: '/srv/app/web' } })],
-      ['do', lua],
+      ['block close', () => ok()],
+      ['cp', () => ok()],
+      ['do', (argv) => (argv[1] === 'pi_prompt' ? prompt() : onHost(argsOf(argv).argv ?? []))],
       [
         'hosts check',
         () =>
@@ -110,16 +128,27 @@ const harness = (scenario: Scenario) =>
             ],
           }),
       ],
+      ['kill', () => ok()],
       ['ls', () => json({ sessions: [{ label: 'work', session_id: SESSION }] })],
-      ['new', () => json({ initial_windows: [{ block_ids: ['block:created'] }], session_id: 'session:created' })],
+      ['new', () => json({ initial_windows: [{ block_ids: ['block:first'] }], session_id: 'session:created' })],
+      ['program_status', () => json({ records: started ? [{ app: 'pi', effective_app: 'pi', state: 'idle' }] : [] })],
+      [
+        'process',
+        (argv) => json(argv.includes('block:pi') ? { last_exit: { code: 1 } } : { foreground: { cwd: '/srv/app/backend' }, last_exit: null }),
+      ],
       ['split', () => created],
       ['window ls', () => json({ windows: [{ focused_block_id: PANE, label: 'shell', window_id: WINDOW }] })],
       ['window new', () => created],
     ])
     const remote = (args: string[]): Result => {
       const argv = withoutGlobalOptions(args)
-      const reply = replies.get(argv.slice(0, 2).join(' ')) ?? replies.get(argv[0] ?? '')
-      return reply === undefined ? ok() : reply(argv)
+      const key = argv[0] === 'block' && argv[1] === 'call' ? (argv.at(-1) ?? '') : argv.slice(0, 2).join(' ')
+      const override = scenario.rex?.[argv[0] ?? '']
+      const reply = replies.get(key) ?? replies.get(argv[0] ?? '')
+      if (override !== undefined) {
+        return override
+      }
+      return reply === undefined ? failed(`unexpected rex ${argv.join(' ')}`) : reply(argv)
     }
     const fixture = createFakePi({
       exec: (command, args) => {
@@ -132,6 +161,7 @@ const harness = (scenario: Scenario) =>
     })
     feature().implementation.register(fixture.pi, runtimeWithEnvironment({ HOME: '/home/me' }))
     const notifications: { level: string; message: string }[] = []
+    const statuses: (string | undefined)[] = []
     const state = { shutdown: false }
     const ctx = asExtensionContext({
       cwd: '/home/me/code/app/web',
@@ -143,49 +173,62 @@ const harness = (scenario: Scenario) =>
       },
       ui: {
         notify: (message: string, level: string) => notifications.push({ level, message }),
-        setStatus: () => undefined,
+        setStatus: (_key: string, text: string | undefined) => statuses.push(text),
       },
     })
     const { handler } = asCommand<{ handler: (args: string, ctx: unknown) => Promise<void> }>(fixture.state.commands.get('teleport'))
     yield* Effect.promise(() => handler('', ctx))
     const calls = rexCalls.map(withoutGlobalOptions)
-    return { calls, notifications, sessionFile, state }
+    return { calls, notifications, sessionFile, state, statuses }
   })
 
-const sent = (calls: string[][]) => calls.find((args) => args[0] === 'send')?.at(-1)
+const find = (calls: string[][], ...prefix: string[]) => calls.find((args) => prefix.every((part, index) => args[index] === part))
+const ranOnHost = (calls: string[][], program: string) => calls.some((args) => args[0] === 'do' && argsOf(args).argv?.[0] === program)
+const forked = ['--interactive', '--json', '--', 'pi', '--fork', `${STAGING}/2026_abc.jsonl`]
 
 describe('teleport', () => {
-  it.scoped('splits the chosen tab in its project directory and resumes the session there', () =>
+  it.scoped('starts Pi in a split of the chosen tab, in its pane directory, and exits once that Pi reports', () =>
     Effect.gen(function* () {
-      const { calls, notifications, sessionFile, state } = yield* harness({ answers: [HOST, SESSION, WINDOW] })
+      const { calls, notifications, sessionFile, state, statuses } = yield* harness({ answers: [HOST, SESSION, WINDOW] })
 
-      expect(calls.find((args) => args[0] === 'split')).toEqual(['split', '-s', SESSION, '-b', PANE, '-c', '/srv/app/web', '--json'])
-      expect(calls.find((args) => args[0] === 'cp')).toEqual(['cp', '-s', SESSION, sessionFile, ':/tmp/pi-teleport-2026_abc.jsonl'])
-      expect(sent(calls)).toBe("cd '/srv/app/web' && pi --fork '/tmp/pi-teleport-2026_abc.jsonl'")
+      expect(find(calls, 'cp')).toEqual(['cp', '-s', SESSION, sessionFile, `:${STAGING}/2026_abc.jsonl`])
+      expect(find(calls, 'split')).toEqual(['split', '-s', SESSION, '-b', PANE, '-c', '/srv/app/backend', ...forked])
       expect(state.shutdown).toBeTrue()
       expect(notifications).toEqual([{ level: 'info', message: 'Teleported to devbox. This Pi now exits.' }])
+      expect(statuses.at(-1)).toBeUndefined()
     })
   )
 
   it.scoped('asks for the directory of a new tab, starting from the local path under ~', () =>
     Effect.gen(function* () {
-      const { calls, state } = yield* harness({ answers: [HOST, SESSION, { text: 'review' }, '~/code/app'] })
+      const { calls, state } = yield* harness({ answers: [HOST, SESSION, { text: 'review' }, '~/code/app/web'] })
 
-      const prompts = calls
-        .filter((args) => args[0] === 'do')
-        .map((args) => asResult<{ items?: unknown; value?: string }>(parseJsonText(args.at(-1) ?? '')))
+      const prompts = calls.filter((args) => args[1] === 'pi_prompt').map(argsOf)
       expect(prompts.find((prompt) => prompt.items === undefined)?.value).toBe('~/code/app/web')
-      expect(calls.find((args) => args[0] === 'window' && args[1] === 'new')).toEqual([
-        'window',
-        'new',
-        '-s',
-        SESSION,
-        'review',
-        '-c',
-        '/srv/app/web',
-        '--json',
-      ])
+      expect(find(calls, 'window', 'new')).toEqual(['window', 'new', '-s', SESSION, 'review', '-c', '/srv/app/web', ...forked])
       expect(state.shutdown).toBeTrue()
+    })
+  )
+
+  it.scoped('replaces the first pane of a new session with Pi once it reports', () =>
+    Effect.gen(function* () {
+      const { calls, state } = yield* harness({ answers: [HOST, 'new', '~/code/app/web'] })
+
+      expect(find(calls, 'new')).toEqual(['new', 'app', '--window', 'feat/x', '--json'])
+      expect(find(calls, 'split')).toEqual(['split', '-s', 'session:created', '-b', 'block:first', '-c', '/srv/app/web', ...forked])
+      expect(find(calls, 'block', 'close')).toEqual(['block', 'close', '-s', 'session:created', 'block:first'])
+      expect(state.shutdown).toBeTrue()
+    })
+  )
+
+  it.scoped('keeps this Pi when the Pi on the host exits before reporting', () =>
+    Effect.gen(function* () {
+      const { calls, notifications, state, statuses } = yield* harness({ answers: [HOST, 'new', '~/code/app/web'], piStarts: false })
+
+      expect(notifications).toEqual([{ level: 'error', message: 'Pi exited in pane block:pi on devbox. That pane shows why.' }])
+      expect(find(calls, 'kill')).toBeUndefined()
+      expect(state.shutdown).toBeFalse()
+      expect(statuses.at(-1)).toBeUndefined()
     })
   )
 
@@ -206,8 +249,8 @@ describe('teleport', () => {
     Effect.gen(function* () {
       const { calls, notifications, state } = yield* harness({ answers: [HOST, 'new', '~/code/app'], remoteUrl: 'git@github.com:me/other.git' })
 
-      expect(calls.find((args) => args[0] === 'kill')).toEqual(['kill', 'session:created'])
-      expect(sent(calls)).toBeUndefined()
+      expect(find(calls, 'kill')).toEqual(['kill', 'session:created'])
+      expect(find(calls, 'split')).toBeUndefined()
       expect(notifications).toEqual([{ level: 'error', message: '/srv/app on devbox is not a checkout of git@github.com:me/app.git.' }])
       expect(state.shutdown).toBeFalse()
     })
@@ -226,14 +269,34 @@ describe('teleport', () => {
     })
   )
 
-  it.scoped('fails when Rex cannot show the prompt, and treats a dismissed prompt as a cancellation', () =>
+  it.scoped('removes the staged copy and the new session when the copy fails, and says when the session stays', () =>
+    Effect.gen(function* () {
+      const removed = yield* harness({ answers: [HOST, 'new', '~/code/app'], rex: { cp: failed('Error: no space left') } })
+      const stuck = yield* harness({
+        answers: [HOST, 'new', '~/code/app'],
+        rex: { cp: failed('Error: no space left'), kill: failed('Error: refused') },
+      })
+
+      expect(ranOnHost(removed.calls, 'rm')).toBeTrue()
+      expect(find(removed.calls, 'kill')).toEqual(['kill', 'session:created'])
+      expect(removed.notifications).toEqual([{ level: 'error', message: 'A Rex command failed: Error: no space left' }])
+      expect(stuck.notifications).toEqual([
+        { level: 'error', message: 'A Rex command failed: Error: no space left. The new session session:created on devbox could not be removed.' },
+      ])
+      expect(removed.statuses.at(-1)).toBeUndefined()
+    })
+  )
+
+  it.scoped('fails when Rex cannot prompt, and treats a dismissed prompt as a cancellation', () =>
     Effect.gen(function* () {
       const unsupported = yield* harness({ answers: [{ why: 'unsupported' }] })
+      const unconfigured = yield* harness({ answers: [], rex: { do: missingAction } })
       const cancelled = yield* harness({ answers: [HOST, { why: 'cancelled' }] })
 
       expect(unsupported.notifications).toEqual([{ level: 'error', message: 'Rex could not ask: no connected Rex app can show prompts.' }])
+      expect(unconfigured.notifications[0]?.message).toStartWith('Rex has no pi_prompt action.')
       expect(cancelled.notifications).toEqual([{ level: 'info', message: 'Teleport cancelled.' }])
-      expect(unsupported.state.shutdown || cancelled.state.shutdown).toBeFalse()
+      expect(unsupported.state.shutdown || unconfigured.state.shutdown || cancelled.state.shutdown).toBeFalse()
     })
   )
 })

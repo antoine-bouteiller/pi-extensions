@@ -1,12 +1,12 @@
 import { type ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
-import { Effect } from 'effect'
+import { Cause, Effect, Result } from 'effect'
 import { FileSystem } from 'effect/FileSystem'
 
 import { Env } from '#shared/effect/env'
 import { Ui } from '#shared/effect/pi_services'
 import { basename } from '#shared/utils/path'
 
-import { type Exec, teleportError } from './exec.js'
+import { type Exec, type TeleportError, teleportError } from './exec.js'
 import { inspectLocalRepo, type LocalRepo, parseRemoteInspect, REMOTE_CHECKOUT_SCRIPT, REMOTE_INSPECT_SCRIPT, repositoryPath } from './git.js'
 import { makeRex, type Rex } from './rex.js'
 
@@ -17,8 +17,6 @@ type Target =
   | { readonly kind: 'session'; readonly label: string; readonly directory: string }
   | { readonly kind: 'window'; readonly session: string; readonly label: string; readonly directory: string }
   | { readonly kind: 'split'; readonly session: string; readonly block: string; readonly directory: string }
-
-const shellQuote = (value: string): string => `'${value.replaceAll("'", String.raw`'\''`)}'`
 
 const homeRelative = (path: string, home: string | undefined): string => {
   if (home === undefined || home === '' || home === '/') {
@@ -130,8 +128,51 @@ const checkoutOnHost = (rex: Rex, host: string, session: string, directory: stri
     if (switched.code !== 0) {
       return yield* teleportError(`Checking out ${repo.branch} on ${host} failed: ${switched.output || `exit ${switched.code}`}`)
     }
-    return checkout.top
+    return checkout.directory
   })
+
+/** A new private directory on the host: `mktemp -d` creates it with mode 0700, so only its owner can read the transcript. */
+const stagingDirectory = (rex: Rex, host: string, session: string) =>
+  rex
+    .execSession(host, session, ['sh', '-c', `mktemp -d "\${TMPDIR:-/tmp}/pi-teleport.XXXXXX"`])
+    .pipe(
+      Effect.flatMap(({ code, output }) =>
+        code === 0 && output.startsWith('/') && !output.includes('\n')
+          ? Effect.succeed(output)
+          : Effect.fail(teleportError(`Could not create a private directory on ${host}: ${output || `exit ${code}`}`))
+      )
+    )
+
+interface Leftovers {
+  readonly createdSession: boolean
+  staging?: string
+}
+
+/** Removes what a failed teleport left on the host. A session that cannot be removed is reported with the failure. */
+const undoOnFailure =
+  (rex: Rex, host: string, session: string, leftovers: Leftovers) =>
+  <Value, Services>(effect: Effect.Effect<Value, TeleportError, Services>) => {
+    const undo = Effect.gen(function* () {
+      if (leftovers.staging !== undefined) {
+        yield* rex.execSession(host, session, ['rm', '-rf', '--', leftovers.staging]).pipe(Effect.ignore)
+      }
+      if (leftovers.createdSession) {
+        yield* rex.kill(host, session)
+      }
+    })
+    return effect.pipe(
+      Effect.onError((cause) => (Result.isSuccess(Cause.findFail(cause)) ? Effect.void : Effect.ignore(undo))),
+      Effect.catchTag('TeleportError', (error) =>
+        undo.pipe(
+          Effect.matchEffect({
+            onFailure: () =>
+              Effect.fail(teleportError(`${error.message.replace(/\.?$/, '.')} The new session ${session} on ${host} could not be removed.`)),
+            onSuccess: () => Effect.fail(error),
+          })
+        )
+      )
+    )
+  }
 
 const savedSessionFile = (ctx: ExtensionCommandContext) =>
   Effect.gen(function* () {
@@ -147,8 +188,8 @@ const savedSessionFile = (ctx: ExtensionCommandContext) =>
   })
 
 /**
- * Moves this Pi session to a Rex host: checks out the pushed branch in a checkout of the same repository there, forks
- * the session file into it, and exits this Pi.
+ * Moves this Pi session to a Rex host: checks out the pushed branch in a checkout of the same repository there, starts
+ * `pi --fork` on a private copy of the session file, and exits this Pi once that Pi has started.
  */
 export const teleport = (exec: Exec, ctx: ExtensionCommandContext) =>
   Effect.gen(function* () {
@@ -163,20 +204,33 @@ export const teleport = (exec: Exec, ctx: ExtensionCommandContext) =>
     yield* Effect.gen(function* () {
       yield* ui.setStatus(STATUS_KEY, `Teleporting to ${host}…`)
       const placement =
-        target.kind === 'session' ? yield* rex.newSession(host, target.label, repo.branch) : { block: undefined, session: target.session }
+        target.kind === 'session'
+          ? { ...(yield* rex.newSession(host, target.label, repo.branch)), created: true }
+          : { block: undefined, created: false, session: target.session }
       const { session } = placement
-      const remoteFile = `/tmp/pi-teleport-${basename(sessionFile)}`
-      yield* Effect.gen(function* () {
-        const top = yield* checkoutOnHost(rex, host, session, target.directory, repo)
-        const directory = repo.prefix === '' ? top : `${top}/${repo.prefix.replace(/\/$/, '')}`
-        yield* rex.copy(host, session, sessionFile, remoteFile)
-        const block =
-          placement.block ??
-          (target.kind === 'split'
-            ? yield* rex.split(host, session, target.block, directory)
-            : yield* rex.newWindow(host, session, target.label, directory))
-        yield* rex.send(host, session, block, `cd ${shellQuote(directory)} && pi --fork ${shellQuote(remoteFile)}`)
-      }).pipe(Effect.tapError(() => (target.kind === 'session' ? rex.kill(host, session) : Effect.void)))
+      const leftovers: Leftovers = { createdSession: placement.created }
+      const block = yield* Effect.gen(function* () {
+        const directory = yield* checkoutOnHost(rex, host, session, target.directory, repo)
+        leftovers.staging = yield* stagingDirectory(rex, host, session)
+        const file = `${leftovers.staging}/${basename(sessionFile)}`
+        yield* rex.copy(host, session, sessionFile, file)
+        const command = ['pi', '--fork', file]
+        if (target.kind === 'split') {
+          return yield* rex.split(host, session, target.block, directory, command)
+        }
+        if (target.kind === 'window') {
+          return yield* rex.newWindow(host, session, target.label, directory, command)
+        }
+        if (placement.block === undefined) {
+          return yield* teleportError(`Rex did not report the pane of the new session on ${host}.`)
+        }
+        return yield* rex.split(host, session, placement.block, directory, command)
+      }).pipe(undoOnFailure(rex, host, session, leftovers))
+      yield* rex.piStarted(host, session, block)
+      if (placement.block !== undefined) {
+        // The new session's first pane only hosted the commands above; Pi's pane replaces it.
+        yield* Effect.ignore(rex.closeBlock(host, session, placement.block))
+      }
     }).pipe(Effect.ensuring(ui.setStatus(STATUS_KEY, undefined)))
 
     yield* ui.notify(`Teleported to ${host}. This Pi now exits.`, 'info')

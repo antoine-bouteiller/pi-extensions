@@ -1,4 +1,5 @@
-import { Effect } from 'effect'
+import { type ExecResult } from '@earendil-works/pi-coding-agent'
+import { Effect, Option } from 'effect'
 import { type Static, type TSchema, Type } from 'typebox'
 import { Value } from 'typebox/value'
 
@@ -9,10 +10,11 @@ import { type Exec, failureDetail, teleportCancelled, type TeleportError, telepo
 const PROMPT_SECONDS = 300
 const REMOTE_EXEC_SECONDS = 120
 const REX_TIMEOUT = 40_000
+const LAUNCH_POLL = '500 millis'
+const LAUNCH_TIMEOUT = '30 seconds'
 
-const UI_SCRIPT = `local value, why
-if rex.args.items ~= nil then value, why = rex.ui.pick(rex.args) else value, why = rex.ui.input(rex.args) end
-return { value = value, why = why }`
+/** Rex prompts only from an action in init.lua; a `rex do` script always gets `unsupported`. */
+const PROMPT_ACTION = 'pi_prompt'
 
 const EXEC_SCRIPT = `local result, err = rex.exec.session(rex.args.argv, { timeout = rex.args.timeout })
 if result == nil then error(err, 0) end
@@ -36,11 +38,16 @@ const WindowsSchema = Type.Object({
 const ProcessSchema = Type.Object({
   child: Type.Optional(Type.Object({ cwd: Type.Optional(Type.String()) })),
   foreground: Type.Optional(Type.Object({ cwd: Type.Optional(Type.String()) })),
+  last_exit: Type.Optional(Type.Unknown()),
+})
+const ProgramStatusSchema = Type.Object({
+  records: Type.Array(Type.Object({ effective_app: Type.Optional(Type.String()), id: Type.Optional(Type.String()) })),
 })
 const ExecResultSchema = Type.Object({ code: Type.Number(), output: Type.Optional(Type.String()) })
 const CreatedBlocksSchema = Type.Object({ block_ids: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }) })
+/** Only the ID is required, so that a session Rex created is never left behind over an unexpected pane list. */
 const CreatedSessionSchema = Type.Object({
-  initial_windows: Type.Array(Type.Object({ block_ids: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }) }), { minItems: 1 }),
+  initial_windows: Type.Optional(Type.Array(Type.Object({ block_ids: Type.Optional(Type.Array(Type.String())) }))),
   session_id: Type.String({ minLength: 1 }),
 })
 
@@ -94,31 +101,38 @@ const parseOrUndefined = (text: string): unknown => {
   }
 }
 
+const succeeded = (result: ExecResult): Effect.Effect<ExecResult, TeleportError> =>
+  result.code === 0 && !result.killed
+    ? Effect.succeed(result)
+    : Effect.fail(teleportError(`A Rex command failed: ${failureDetail(result) || `exit ${result.code}`}`))
+
+const parse = <Schema extends TSchema>(result: ExecResult, schema: Schema) =>
+  succeeded(result).pipe(
+    Effect.flatMap(({ stdout }) => {
+      const value: unknown = parseOrUndefined(stdout)
+      return Value.Check(schema, value) ? Effect.succeed<Static<Schema>>(value) : Effect.fail(teleportError('Rex returned an unexpected response.'))
+    })
+  )
+
 export type Rex = ReturnType<typeof makeRex>
 
 /** Prompts go to the Rex apps of this machine's server; every other call goes to `host`. */
 export const makeRex = (exec: Exec, bin: string, cwd: string) => {
-  const run = (args: readonly string[], timeout = REX_TIMEOUT) =>
-    exec(bin, args, { cwd, timeout }).pipe(
-      Effect.filterOrElse(
-        (result) => result.code === 0 && !result.killed,
-        (result) => Effect.fail(teleportError(`A Rex command failed: ${failureDetail(result) || `exit ${result.code}`}`))
-      )
-    )
-  const request = <Schema extends TSchema>(args: readonly string[], schema: Schema, timeout?: number) =>
-    run(args, timeout).pipe(
-      Effect.flatMap((result) => {
-        const value: unknown = parseOrUndefined(result.stdout)
-        return Value.Check(schema, value) ? Effect.succeed<Static<Schema>>(value) : Effect.fail(teleportError('Rex returned an unexpected response.'))
-      })
-    )
+  const run = (args: readonly string[], timeout = REX_TIMEOUT) => exec(bin, args, { cwd, timeout }).pipe(Effect.flatMap(succeeded), Effect.asVoid)
+  const request = <Schema extends TSchema>(args: readonly string[], schema: Schema, timeout = REX_TIMEOUT) =>
+    exec(bin, args, { cwd, timeout }).pipe(Effect.flatMap((result) => parse(result, schema)))
 
   const ask = (args: UiRequest) =>
-    request(
-      ['--timeout', `${PROMPT_SECONDS + 30}s`, 'do', '-e', UI_SCRIPT, '--args', jsonText({ ...args, timeout: PROMPT_SECONDS })],
-      UiAnswerSchema,
-      (PROMPT_SECONDS + 40) * 1000
-    ).pipe(
+    exec(bin, ['--timeout', `${PROMPT_SECONDS + 30}s`, 'do', PROMPT_ACTION, '--args', jsonText({ ...args, timeout: PROMPT_SECONDS })], {
+      cwd,
+      timeout: (PROMPT_SECONDS + 40) * 1000,
+    }).pipe(
+      Effect.filterOrElse(
+        (result) => !result.stderr.includes(`no action named "${PROMPT_ACTION}"`),
+        () =>
+          Effect.fail(teleportError(`Rex has no ${PROMPT_ACTION} action. Add it to init.lua as the README shows, then run \`rex config reload\`.`))
+      ),
+      Effect.flatMap((result) => parse(result, UiAnswerSchema)),
       Effect.flatMap(({ value, why }) => {
         if (value !== undefined) {
           return Effect.succeed(value)
@@ -130,7 +144,35 @@ export const makeRex = (exec: Exec, bin: string, cwd: string) => {
       })
     )
 
+  /** Starts `command` in a new pane through the host's interactive shell, which sets up `PATH` and hooks such as direnv. */
+  const launched = (args: readonly string[], command: readonly string[]) =>
+    request([...args, '--interactive', '--json', '--', ...command], CreatedBlocksSchema).pipe(Effect.map((created) => created.block_ids[0] ?? ''))
+
+  /** Succeeds once Pi reports its program status, which it does only after it has loaded the session. */
+  const piStarted = (host: string, session: string, block: string) =>
+    Effect.gen(function* () {
+      const { records } = yield* request(on(host, 'block', 'call', '-s', session, '-b', block, 'program_status'), ProgramStatusSchema)
+      if (records.some((record) => record.id === undefined && record.effective_app === 'pi')) {
+        return true
+      }
+      const process = yield* request(on(host, 'block', 'call', '-s', session, '-b', block, 'process'), ProcessSchema)
+      if (process.last_exit !== undefined && process.last_exit !== null) {
+        return yield* teleportError(`Pi exited in pane ${block} on ${host}. That pane shows why.`)
+      }
+      yield* Effect.sleep(LAUNCH_POLL)
+      return false
+    }).pipe(
+      Effect.repeat({ until: (started) => started }),
+      Effect.timeoutOption(LAUNCH_TIMEOUT),
+      Effect.flatMap((started) =>
+        Option.isSome(started)
+          ? Effect.void
+          : Effect.fail(teleportError(`Pi did not start in pane ${block} on ${host} within 30 seconds. That pane shows why.`))
+      )
+    )
+
   return {
+    closeBlock: (host: string, session: string, block: string) => run(on(host, 'block', 'close', '-s', session, block)),
     copy: (host: string, session: string, file: string, destination: string) => run(on(host, 'cp', '-s', session, file, `:${destination}`), 120_000),
     cwd: (host: string, session: string, block: string) =>
       request(on(host, 'block', 'call', '-s', session, '-b', block, 'process'), ProcessSchema).pipe(
@@ -158,15 +200,14 @@ export const makeRex = (exec: Exec, bin: string, cwd: string) => {
       request(['hosts', 'check', '--json'], HostsSchema).pipe(Effect.map(({ hosts }) => hosts.filter((host) => host.status === 'reachable'))),
     input: (options: { readonly confirm?: string; readonly title: string; readonly value?: string }) =>
       ask(options).pipe(Effect.map((value) => (typeof value === 'string' ? value : value.text))),
-    kill: (host: string, session: string) => run(on(host, 'kill', session)).pipe(Effect.ignore),
+    kill: (host: string, session: string) => run(on(host, 'kill', session)),
     newSession: (host: string, label: string, window: string) =>
       request(on(host, 'new', label, '--window', window, '--json'), CreatedSessionSchema).pipe(
-        Effect.map((created) => ({ block: created.initial_windows[0]?.block_ids[0] ?? '', session: created.session_id }))
+        Effect.map((created) => ({ block: created.initial_windows?.[0]?.block_ids?.[0], session: created.session_id }))
       ),
-    newWindow: (host: string, session: string, label: string, directory: string) =>
-      request(on(host, 'window', 'new', '-s', session, label, '-c', directory, '--json'), CreatedBlocksSchema).pipe(
-        Effect.map((created) => created.block_ids[0] ?? '')
-      ),
+    newWindow: (host: string, session: string, label: string, directory: string, command: readonly string[]) =>
+      launched(on(host, 'window', 'new', '-s', session, label, '-c', directory), command),
+    piStarted,
     pick: (options: {
       readonly confirm?: string
       readonly items: readonly PickItem[]
@@ -177,12 +218,9 @@ export const makeRex = (exec: Exec, bin: string, cwd: string) => {
       const { otherAllowed, ...rest } = options
       return ask({ ...rest, ...(otherAllowed === true && { allow_other: true }) })
     },
-    send: (host: string, session: string, block: string, text: string) => run(on(host, 'send', '-s', session, '-b', block, '--submit', text)),
     sessions: (host: string) => request(on(host, 'ls', '--json'), SessionsSchema).pipe(Effect.map(({ sessions }) => sessions)),
-    split: (host: string, session: string, block: string, directory: string) =>
-      request(on(host, 'split', '-s', session, '-b', block, '-c', directory, '--json'), CreatedBlocksSchema).pipe(
-        Effect.map((created) => created.block_ids[0] ?? '')
-      ),
+    split: (host: string, session: string, block: string, directory: string, command: readonly string[]) =>
+      launched(on(host, 'split', '-s', session, '-b', block, '-c', directory), command),
     windows: (host: string, session: string) =>
       request(on(host, 'window', 'ls', '-s', session, '--json'), WindowsSchema).pipe(Effect.map(({ windows }) => windows)),
   }

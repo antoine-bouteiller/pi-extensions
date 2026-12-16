@@ -24,8 +24,49 @@ pi install git:github.com/antoine-bouteiller/pi-extensions
 - `rules` — Load rules from `.claude/rules/` and `.agents/rules/`.
 - `status_panel` — Show activity, model, and thinking in the editor border, and context, status entries, cache hit, and throughput in a one-line footer. Name an unnamed session from its first prompt, so `/resume` and the terminal title (and the Rex pane name) show it. With `"sessionTitleModel": "<provider>/<model-id>"` in `settings.json`, that model writes a short title in the background. Otherwise, or when the model is unavailable or fails, the name is the prompt's first 40 characters.
 - `subagents` — Delegate to headless Pi sub-agents and receive their results automatically. In Rex, the session shows as working while a sub-agent runs.
-- `teleport` — `/teleport` moves the session to another Rex host. It requires a clean working tree and the branch pushed to its upstream, and stops otherwise. It asks in the Rex command palette (`rex.ui`) for the host, then a session (or a new one), then a tab to split (or a new tab). A new session or tab also asks for the project directory on the host. A split uses the directory of the tab's focused pane. In that directory, the checkout must have a remote for the same repository and no uncommitted tracked changes. Teleport fast-forwards or creates the branch there, copies the session file to `/tmp` on the host, and runs `pi --fork` in the new pane, which resumes the conversation as a new session. This Pi then exits. Without a Rex app that can show prompts, teleport fails.
+- `teleport` — `/teleport` moves the session to another Rex host. See [Teleport](#teleport).
 - `webfetch` — Fetch URLs as Markdown, text, or HTML.
+
+## Teleport
+
+`/teleport` moves the current session to another Rex host and exits this Pi.
+
+1. It stops unless the working tree is clean and the branch's upstream on the remote points at `HEAD`.
+2. In the Rex command palette, it asks for a reachable host, then a session (or a new one), then a tab to
+   split (or a new tab). A new session or tab also asks for the project directory on the host, starting from
+   the local directory under `~`. A split uses the directory of the tab's focused pane.
+3. On the host, the directory must be in a checkout with a remote whose fetch URL names the same repository,
+   with no uncommitted tracked changes. Teleport fetches the branch and stops if it moved since step 1, or if
+   the host's branch has commits the remote lacks. It then creates or fast-forwards the branch, and never
+   overwrites ignored files.
+4. It copies the session file into a new private directory (`mktemp -d`) on the host and starts
+   `pi --fork` on it in the new pane, through the host's interactive shell. That Pi continues the
+   conversation as a new session.
+5. This Pi exits once the new Pi reports its status to Rex. If the new Pi exits first, or does not report
+   within 30 seconds, this Pi keeps running and names the pane that shows why.
+
+A failure before step 4 starts Pi removes the private directory and any session teleport created.
+
+Rex shows prompts only from an action in `init.lua`. Teleport runs `rex do pi_prompt` with the prompt as
+arguments, and fails until this action exists:
+
+```lua
+rex.action({
+  name = "pi_prompt",
+  title = "Pi: Prompt",
+  run = function(_, args)
+    local value, why
+    if args.items ~= nil then
+      value, why = rex.ui.pick(args)
+    else
+      value, why = rex.ui.input(args)
+    end
+    return { value = value, why = why }
+  end,
+})
+```
+
+Teleport also fails when no connected Rex app can show the prompt.
 
 ## Delegation
 
