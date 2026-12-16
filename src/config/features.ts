@@ -14,6 +14,7 @@ import { feature as providerRetry } from '#features/provider_retry/index'
 import { feature as rules } from '#features/rules/index'
 import { feature as statusPanel } from '#features/status_panel/index'
 import { feature as subagents } from '#features/subagents/index'
+import { feature as teleport } from '#features/teleport/index'
 import { feature as webfetch } from '#features/webfetch/index'
 import { type FeatureDescriptor } from '#shared/effect/feature'
 
@@ -31,6 +32,7 @@ export const features = [
   rules(),
   statusPanel(),
   subagents(),
+  teleport(),
   webfetch(),
 ] satisfies readonly FeatureDescriptor[]
 
