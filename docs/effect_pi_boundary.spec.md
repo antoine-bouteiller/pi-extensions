@@ -426,6 +426,7 @@ Every enabled descriptor uses exactly this metadata and its `feature:<id>` key:
 | `rules`                     | `rules`           |
 | `status-panel`              | `status-panel`    |
 | `subagents`                 | `subagents`       |
+| `teleport`                  | `teleport`        |
 | `webfetch`                  | `webfetch`        |
 
 ## 9. Open Questions
@@ -447,3 +448,4 @@ N/A
 | 2026-10-29 | Replace `herdr` status metadata with `peers` and `subagents`                                                                                                       | 8.12                              | Delegation split into headless sub-agents and multiplexer peers.                                                                                                                                                                                                                                        |
 | 2026-10-29 | Remove status icons from feature metadata                                                                                                                          | 2, 8.7, 8.10, 8.12                | Status entries render as text only (`docs/subagent_viewer.spec.md` `[KD-12]`).                                                                                                                                                                                                                          |
 | 2026-12-07 | Add `copy-soft-wrap` status metadata                                                                                                                               | 8.12                              | New fullscreen selection feature.                                                                                                                                                                                                                                                                       |
+| 2026-12-16 | Add `teleport` status metadata                                                                                                                                     | 8.12                              | New session teleport command.                                                                                                                                                                                                                                                                           |
