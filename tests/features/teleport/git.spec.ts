@@ -16,7 +16,7 @@ const git = (cwd: string, ...args: string[]) => {
   return result.output
 }
 
-/** An origin with `main` and `feat/x`, and a host clone of it. */
+/** An origin whose `main` ignores `.env` and whose `feat/x` tracks it, and a host clone of `main`. */
 const repositories = Effect.gen(function* () {
   const fs = yield* FileSystem
   const root = yield* fs.makeTempDirectoryScoped({ prefix: 'teleport-git-' })
@@ -24,13 +24,17 @@ const repositories = Effect.gen(function* () {
   const host = `${root}/host`
   yield* fs.makeDirectory(origin)
   git(origin, 'init', '--quiet')
-  git(origin, 'commit', '--quiet', '--allow-empty', '-m', 'base')
+  yield* fs.writeFileString(`${origin}/.gitignore`, '.env\n')
+  git(origin, 'add', '.gitignore')
+  git(origin, 'commit', '--quiet', '-m', 'base')
   git(root, 'clone', '--quiet', origin, host)
   git(origin, 'switch', '--quiet', '-c', 'feat/x')
-  git(origin, 'commit', '--quiet', '--allow-empty', '-m', 'feature')
+  yield* fs.writeFileString(`${origin}/.env`, 'from the branch\n')
+  git(origin, 'add', '--force', '.env')
+  git(origin, 'commit', '--quiet', '-m', 'feature')
   const head = git(origin, 'rev-parse', 'HEAD')
   const checkout = () => run(host, 'sh', '-c', REMOTE_CHECKOUT_SCRIPT, 'sh', host, 'origin', 'refs/heads/feat/x', 'feat/x', 'feat/x', head)
-  return { checkout, head, host, root }
+  return { checkout, head, host, origin, root }
 })
 
 describe('host checkout', () => {
@@ -68,15 +72,41 @@ describe('host checkout', () => {
     })
   )
 
-  it.scoped('reports the checkout root and remotes of a directory under ~', () =>
+  it.scoped('keeps an ignored host file that the branch tracks', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem
+      const { checkout, host } = yield* repositories
+      yield* fs.writeFileString(`${host}/.env`, 'host secret\n')
+
+      expect(checkout().code).toBe(1)
+      expect(yield* fs.readFileString(`${host}/.env`)).toBe('host secret\n')
+      expect(git(host, 'branch', '--show-current')).toBe('main')
+    })
+  )
+
+  it.scoped('leaves the checkout alone when the remote branch moved since the local check', () =>
+    Effect.gen(function* () {
+      const { checkout, host, origin } = yield* repositories
+      git(origin, 'commit', '--quiet', '--allow-empty', '-m', 'pushed later')
+
+      expect(checkout()).toEqual({ code: 1, output: 'origin moved feat/x since the local check. Teleport again.' })
+      expect(git(host, 'branch', '--list', 'feat/x')).toBe('')
+    })
+  )
+
+  it.scoped('reports the directory, checkout root, and fetch URLs of a directory under ~', () =>
     Effect.gen(function* () {
       const { host, root } = yield* repositories
-      git(host, 'remote', 'add', 'fork', 'git@github.com:me/app.git')
+      yield* (yield* FileSystem).makeDirectory(`${host}/web`)
+      git(host, 'config', 'url.git@github.com:.insteadOf', 'gh:')
+      git(host, 'remote', 'add', 'fork', 'gh:me/app.git')
+      git(host, 'remote', 'set-url', '--add', 'fork', 'git@github.com:me/other.git')
       const inspect = (directory: string) => run(root, 'env', `HOME=${root}`, 'sh', '-c', REMOTE_INSPECT_SCRIPT, 'sh', directory)
+      const top = git(host, 'rev-parse', '--show-toplevel')
 
-      expect(inspect('~/host')).toEqual({
+      expect(inspect('~/host/web')).toEqual({
         code: 0,
-        output: `top ${git(host, 'rev-parse', '--show-toplevel')}\nremote origin ${root}/origin\nremote fork git@github.com:me/app.git`,
+        output: `dir ${top}/web\ntop ${top}\nremote fork git@github.com:me/app.git\nremote origin ${root}/origin`,
       })
       expect(inspect('~/missing')).toEqual({ code: 1, output: `${root}/missing does not exist` })
       expect(inspect(root)).toEqual({ code: 1, output: `${root} is not a git repository` })
