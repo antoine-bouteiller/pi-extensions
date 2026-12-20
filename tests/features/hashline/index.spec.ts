@@ -144,7 +144,9 @@ describe('hashline extension', () => {
       expect(text).toMatch(/^\[range\.txt#[A-F0-9]+\]\n3:three\n4:four$/)
       const [currentHeader] = text.split('\n', 1)
 
-      expect(write.execute('unseen', { patch: put(currentHeader, 1, 'ONE') }, undefined, undefined, { cwd: directory })).rejects.toThrow()
+      yield* Effect.promise(() =>
+        expect(write.execute('unseen', { patch: put(currentHeader, 1, 'ONE') }, undefined, undefined, { cwd: directory })).rejects.toThrow()
+      )
       yield* Effect.promise(() => write.execute('visible', { patch: put(currentHeader, 4, 'FOUR') }, undefined, undefined, { cwd: directory }))
       expect(yield* readFile(path, 'utf8')).toBe('one\ntwo\nthree\nFOUR\nfive\n')
     })
@@ -217,11 +219,13 @@ describe('hashline extension', () => {
       expect(result.details).not.toHaveProperty('before')
       expect(yield* readFile(path, 'utf8')).toBe('first\nchanged\n')
 
-      expect(
-        write.execute('stale', { patch: put(currentHeader, 1, 'stale') }, undefined, undefined, {
-          cwd: directory,
-        })
-      ).rejects.toThrow()
+      yield* Effect.promise(() =>
+        expect(
+          write.execute('stale', { patch: put(currentHeader, 1, 'stale') }, undefined, undefined, {
+            cwd: directory,
+          })
+        ).rejects.toThrow()
+      )
       expect(yield* readFile(path, 'utf8')).toBe('first\nchanged\n')
     })
   )
@@ -248,11 +252,13 @@ describe('hashline extension', () => {
       const freshFirst = yield* Effect.promise(() => header(read, directory, 'first.txt'))
       const staleSecond = yield* Effect.promise(() => header(read, directory, 'second.txt'))
       yield* writeFile(secondPath, 'external\n')
-      expect(
-        write.execute('multi-stale', { patch: `${put(freshFirst, 1, 'again')}\n${put(staleSecond, 1, 'bad')}` }, undefined, undefined, {
-          cwd: directory,
-        })
-      ).rejects.toThrow()
+      yield* Effect.promise(() =>
+        expect(
+          write.execute('multi-stale', { patch: `${put(freshFirst, 1, 'again')}\n${put(staleSecond, 1, 'bad')}` }, undefined, undefined, {
+            cwd: directory,
+          })
+        ).rejects.toThrow()
+      )
       expect(yield* readFile(firstPath, 'utf8')).toBe('ONE\n')
       expect(yield* readFile(secondPath, 'utf8')).toBe('external\n')
     })
@@ -317,7 +323,7 @@ describe('hashline extension', () => {
       gate.resolve(undefined)
       yield* Effect.promise(() => holding)
 
-      expect(pending).rejects.toThrow('aborted')
+      yield* Effect.promise(() => expect(pending).rejects.toThrow('aborted'))
       expect(yield* readFile(path, 'utf8')).toBe('before\n')
     })
   )
@@ -337,12 +343,18 @@ describe('hashline extension', () => {
       yield* symlink(secretImage, join(directory, 'image’s.png'))
 
       for (const path of ['.env', '@.env', 'ordinary.txt']) {
-        expect(read.execute('protected-read', { path }, undefined, undefined, { cwd: directory })).rejects.toThrow('protected path')
+        yield* Effect.promise(() =>
+          expect(read.execute('protected-read', { path }, undefined, undefined, { cwd: directory })).rejects.toThrow('protected path')
+        )
       }
-      expect(read.execute('alternate-name-read', { path: "image's.png" }, undefined, undefined, { cwd: directory })).rejects.toThrow()
-      expect(
-        write.execute('protected-write', { patch: '[.env#0000]\nPUT 1.=1:\n+TOKEN=changed' }, undefined, undefined, { cwd: directory })
-      ).rejects.toThrow('protected path')
+      yield* Effect.promise(() =>
+        expect(read.execute('alternate-name-read', { path: "image's.png" }, undefined, undefined, { cwd: directory })).rejects.toThrow()
+      )
+      yield* Effect.promise(() =>
+        expect(
+          write.execute('protected-write', { patch: '[.env#0000]\nPUT 1.=1:\n+TOKEN=changed' }, undefined, undefined, { cwd: directory })
+        ).rejects.toThrow('protected path')
+      )
       expect(yield* readFile(secret, 'utf8')).toBe('TOKEN=secret\n')
     })
   )
