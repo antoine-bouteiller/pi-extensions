@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 
-import { type ExtensionCommandContext, type ExtensionContext } from '@earendil-works/pi-coding-agent'
+import { type ExtensionCommandContext, type ExtensionContext, initTheme } from '@earendil-works/pi-coding-agent'
 import { type Component } from '@earendil-works/pi-tui'
 import { BunChildProcessSpawner, BunCrypto, BunFileSystem, BunPath } from '@effect/platform-bun'
 import { describe, expect, it, PromiseEffectError } from '@tests/utils/bun_effect.js'
@@ -20,6 +20,8 @@ import { openViewer } from '@/features/subagents/viewer.js'
 import { makeEnvironment } from '@/shared/effect/env.js'
 import { statusBar } from '@/shared/state/status_bar.js'
 import { jsonText, parseJsonText } from '@/shared/utils/json.js'
+
+initTheme()
 
 const BIN = fileURLToPath(new URL('fixtures/bin', import.meta.url))
 const MODEL = 'azure-openai-responses/gpt-6-sol'
