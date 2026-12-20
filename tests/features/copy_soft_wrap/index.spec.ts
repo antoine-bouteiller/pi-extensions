@@ -1,4 +1,4 @@
-import { Markdown, type MarkdownTheme, TuiAltScreen } from '@earendil-works/pi-tui'
+import { Editor, type EditorTheme, Markdown, type MarkdownTheme, stripTerminalSequences, type TUI, TuiAltScreen } from '@earendil-works/pi-tui'
 import { describe, expect, it } from '@tests/utils/bun_effect.js'
 import { asExtensionApi, asExtensionContext, asNarrowed } from '@tests/utils/casts.js'
 import { createFakePi } from '@tests/utils/fake_pi.js'
@@ -56,6 +56,21 @@ const activate = (mode: string, scope: Scope.Closeable) => {
   )
 }
 
+/** Rows of Pi's editor showing `text`, framed like the status panel's editor at `width`. */
+const framedEditor = (text: string, width: number): string[] => {
+  const tui = asNarrowed<TUI, object>({ requestRender: () => undefined, terminal: { columns: width, rows: 200 } })
+  const editor = new Editor(tui, asNarrowed<EditorTheme, object>({ borderColor: plain, selectList: {} }))
+  editor.setText(text)
+  const body = editor
+    .render(width - 4)
+    .slice(1, -1)
+    .map(stripTerminalSequences)
+  return [`╭${'─'.repeat(width - 2)}╮`, ...body.map((line) => `│ ${line} │`), `╰${'─'.repeat(width - 2)}╯`]
+}
+
+const prompt =
+  'Investigate the “/mnt/media/library/movies/Rocky (1976) {tmdb-1366}” error\n\nand the https://example.com/a/very/long/path/that/does/not/fit/on/one/row one.'
+
 const paragraph = 'A sentence that only wrapped because it reached the terminal edge.'
 const frame = new Markdown(`${paragraph}\n\n- item`, 1, 0, theme).render(40)
 
@@ -83,6 +98,24 @@ describe('copy soft wrap', () => {
       yield* Scope.close(scope, Exit.void)
       expect(Reflect.get(TuiAltScreen.prototype, METHOD)).toBe(original)
       expect(selectionText(screen)).toBe(raw)
+    })
+  )
+
+  it.effect('copies editor rows without their frame and rejoins the rows the editor wrapped', () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make()
+      yield* activate('tui', scope)
+      for (const width of [24, 31, 40, 57]) {
+        const rows = framedEditor(prompt, width)
+        expect(
+          rows.slice(1, -1).every((row) => row.startsWith('│ ') && row.endsWith(' │')),
+          `width ${width}`
+        ).toBe(true)
+        expect(selectionText(selectedScreen(rows, { col: 0, row: 1 }, { col: width - 1, row: rows.length - 2 })), `width ${width}`).toBe(prompt)
+      }
+      const rows = framedEditor(prompt, 40)
+      expect(selectionText(selectedScreen(rows, { col: 6, row: 1 }, { col: 8, row: 2 }))).toBe('stigate the “/mnt/m')
+      yield* Scope.close(scope, Exit.void)
     })
   )
 

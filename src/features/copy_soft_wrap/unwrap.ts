@@ -2,13 +2,15 @@
  * Adapted from pi-copy-soft-wrap by Hasan Burak Taşyürek (MIT), see THIRD_PARTY_NOTICES.md.
  * https://github.com/hburaktasyurek/pi-copy-soft-wrap
  */
-import { visibleWidth } from '@earendil-works/pi-tui'
+import { sliceByColumn, visibleWidth } from '@earendil-works/pi-tui'
 
 const FENCE = /^\s*(?:```|~~~)/
 // Pi renders block quotes and table rows behind "│", table edges with box corners, and rules as "─".
 const STRUCTURAL_LINE = /^\s*(?:#{1,6}\s|>\s|```|~~~|\||[│┌├└]|─{3,})/
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s(?:\[[ xX]\]\s)?/
 const FIRST_WORD = /^\s*(?<word>\S*)/
+// The status panel draws the editor between "│ " and " │".
+const FRAMED_ROW = /^(?<left> *│ )(?<body>.*) │ *$/u
 
 export interface RenderedSelection {
   /** Each selected row as Pi copies it. */
@@ -63,6 +65,55 @@ export const unwrapSelection = ({ gutter, lines, slices, startColumn }: Rendered
     result += inFence || isHardBreak(left, right, edge) ? `\n${slice}` : `${joiner(left, edge)}${slice.trimStart()}`
     if (FENCE.test(right)) {
       inFence = !inFence
+    }
+  }
+  return result
+}
+
+interface FramedRow {
+  /** Column of the first cell inside the frame. */
+  readonly start: number
+  /** Every cell inside the frame, padding included. */
+  readonly body: string
+}
+
+const framedRow = (line: string): FramedRow | undefined => {
+  const groups = FRAMED_ROW.exec(line)?.groups
+  return groups?.left === undefined || groups.body === undefined ? undefined : { body: groups.body, start: visibleWidth(groups.left) }
+}
+
+// Pi's editor wraps one column before the inner edge, keeping that column for the cursor.
+const editorEdge = (row: FramedRow): number => visibleWidth(row.body) - 1
+
+// The editor also moves a word down when the space after it does not fit.
+const isFramedHardBreak = (left: FramedRow, right: FramedRow): boolean =>
+  left.body.trim() === '' || right.body.trim() === '' || nextWordFits(left.body, right.body, editorEdge(left) - 1)
+
+/**
+ * Copy the selected rows without the "│ … │" frame drawn around them, and join consecutive framed
+ * rows that the editor wrapped. Returns undefined when no selected row is framed.
+ */
+export const unwrapFramedSelection = ({ lines, slices, startColumn }: Omit<RenderedSelection, 'gutter'>): string | undefined => {
+  const rows = lines.map(framedRow)
+  if (rows.every((row) => row === undefined)) {
+    return undefined
+  }
+  let result = ''
+  for (let index = 0; index < slices.length; index += 1) {
+    const slice = slices[index] ?? ''
+    const row = rows[index]
+    const previous = rows[index - 1]
+    const from = index === 0 ? startColumn : 0
+    const text =
+      row === undefined
+        ? slice
+        : sliceByColumn(slice, Math.max(0, row.start - from), row.start + visibleWidth(row.body) - Math.max(from, row.start)).trimEnd()
+    if (index === 0) {
+      result = text
+    } else if (row === undefined || previous === undefined || isFramedHardBreak(previous, row)) {
+      result += `\n${text}`
+    } else {
+      result += `${joiner(previous.body, editorEdge(previous))}${text.trimStart()}`
     }
   }
   return result
