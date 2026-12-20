@@ -5,7 +5,7 @@
 import { stripTerminalSequences, type TuiAltScreen } from '@earendil-works/pi-tui'
 import { Effect, Schema, type Scope } from 'effect'
 
-import { unwrapSelection } from './unwrap.js'
+import { unwrapFramedSelection, unwrapSelection } from './unwrap.js'
 
 // Private TuiAltScreen methods. Both clipboard copy paths and hasActiveSelection() read the selection text.
 const SELECTION_TEXT = 'getActiveSelectionText'
@@ -56,7 +56,9 @@ export const unwrapSelections = (prototype: TuiAltScreen, gutter: () => number):
           const line: unknown = Reflect.apply(sourceLine, this, [{ ...start, row: start.row + index }])
           return typeof line === 'string' ? stripTerminalSequences(line) : ''
         })
-        return unwrapSelection({ gutter: gutter(), lines, slices, startColumn: start.col })
+        // Transcript table rows also sit between "│", so only rows outside the transcript are unframed.
+        const framed = start.scrollView === undefined ? unwrapFramedSelection({ lines, slices, startColumn: start.col }) : undefined
+        return framed ?? unwrapSelection({ gutter: gutter(), lines, slices, startColumn: start.col })
       }
       Reflect.set(prototype, SELECTION_TEXT, patched)
       return Effect.succeed({ original, patched })
