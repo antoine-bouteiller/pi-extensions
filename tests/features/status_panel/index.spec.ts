@@ -56,7 +56,7 @@ const harness = (mode: 'tui' | 'rpc' = 'tui', titleModel: TitleModel = {}) => {
     cwd: '/project',
     getContextUsage: () => usage,
     mode,
-    model: { contextWindow: 200_000, id: 'gpt-test', provider: 'openai', reasoning: true },
+    model: { contextWindow: 200_000, id: 'gpt-test', name: 'GPT Test', provider: 'openai', reasoning: true },
     modelRegistry: {
       complete: (model: { provider: string; id: string }, context: { messages: { content: unknown }[] }) => {
         titleRequests.push({ model: `${model.provider}/${model.id}`, prompt: context.messages[0]?.content })
@@ -130,10 +130,10 @@ describe('status panel', () => {
       panel.fixture.pi.getThinkingLevel = () => 'low'
       yield* panel.activate()
 
-      expect(panel.footerLine(60)).toEqual([`ctx ■········· 6.2% · 12k / 200k${' '.repeat(7)}openai/gpt-test ∴ low`])
+      expect(panel.footerLine(60)).toEqual([`ctx ■········· 6.2% · 12k / 200k${' '.repeat(14)}GPT Test ∴ low`])
 
       yield* panel.emit('thinking_level_select', { level: 'high' })
-      expect(panel.footerLine(60)[0]).toEndWith('openai/gpt-test ∴ high')
+      expect(panel.footerLine(60)[0]).toEndWith('GPT Test ∴ high')
 
       const now = Date.now()
       yield* panel.emit('message_end', {
@@ -141,7 +141,7 @@ describe('status panel', () => {
       })
       panel.setUsage({ contextWindow: 200_000, percent: 10, tokens: 20_000 })
       yield* panel.emit('agent_settled')
-      expect(panel.footerLine(100)[0]).toMatch(/^ctx ■········· 10\.0% · 20k \/ 200k +cache 90% · \d+ tok\/s · openai\/gpt-test ∴ low$/)
+      expect(panel.footerLine(100)[0]).toMatch(/^ctx ■········· 10\.0% · 20k \/ 200k +cache 90% · \d+ tok\/s · GPT Test ∴ low$/)
     })
   )
 
@@ -153,7 +153,7 @@ describe('status panel', () => {
       const before = panel.renders()
       publishStatus('panel-test', { priority: 30, text: '2 sub-agents', tone: 'muted' })
       expect(panel.renders()).toBe(before + 1)
-      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents · openai/gpt-test ∴ off')
+      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents · GPT Test ∴ off')
       yield* panel.deactivate()
       const after = panel.renders()
       publishStatus('panel-test', undefined)

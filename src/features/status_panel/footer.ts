@@ -3,7 +3,7 @@ import { type ThemeColor } from '@earendil-works/pi-coding-agent'
 import { type StatusEntry } from '#shared/state/status_bar'
 
 import { columns, formatTokens } from './render.js'
-import { type ModelInfoState } from './state.js'
+import { type ModelInfoState, type ThinkingLevel } from './state.js'
 
 export interface StatusTheme {
   fg: (color: ThemeColor, text: string) => string
@@ -20,6 +20,16 @@ const TONE_COLORS = {
   warning: 'warning',
 } satisfies Record<NonNullable<StatusEntry['tone']>, ThemeColor>
 
+const THINKING_COLORS = {
+  high: 'thinkingHigh',
+  low: 'thinkingLow',
+  max: 'thinkingMax',
+  medium: 'thinkingMedium',
+  minimal: 'thinkingMinimal',
+  off: 'thinkingOff',
+  xhigh: 'thinkingXhigh',
+} satisfies Record<ThinkingLevel, ThemeColor>
+
 const contextColor = (percent: number): ThemeColor => {
   if (percent >= 90) {
     return 'error'
@@ -32,7 +42,7 @@ const contextColor = (percent: number): ThemeColor => {
 
 /** Context usage on the left; shared status entries, last-turn cache hit and throughput, then model and thinking level, on the right. */
 export const renderFooterLine = (model: ModelInfoState, statuses: readonly StatusEntry[], theme: StatusTheme, width: number): string => {
-  const { cacheHitPercent, contextPercent, contextTokens, contextWindow, modelId, provider, thinking, tokensPerSecond } = model
+  const { cacheHitPercent, contextPercent, contextTokens, contextWindow, modelName, thinking, tokensPerSecond } = model
   const window = contextWindow > 0 ? formatTokens(contextWindow) : '—'
   const known = contextPercent !== undefined && contextTokens !== undefined
   const color = known ? contextColor(contextPercent) : 'muted'
@@ -49,7 +59,7 @@ export const renderFooterLine = (model: ModelInfoState, statuses: readonly Statu
   const right = [
     ...statuses.map((entry) => theme.fg(TONE_COLORS[entry.tone ?? 'muted'], entry.text)),
     ...(metrics === '' ? [] : [theme.fg('muted', metrics)]),
-    `${theme.fg('muted', provider === undefined ? modelId : `${provider}/${modelId}`)} ${theme.fg('dim', '∴')} ${theme.fg('muted', thinking)}`,
+    `${theme.fg('muted', modelName)} ${theme.fg('dim', '∴')} ${theme.fg(THINKING_COLORS[thinking], thinking)}`,
   ].join(' · ')
   return columns(context, right, width)
 }

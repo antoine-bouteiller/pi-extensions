@@ -1,10 +1,9 @@
 import { type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
-type ThinkingLevel = ReturnType<ExtensionAPI['getThinkingLevel']>
+export type ThinkingLevel = ReturnType<ExtensionAPI['getThinkingLevel']>
 
 export interface ModelInfoState {
-  modelId: string
-  provider: string | undefined
+  modelName: string
   thinking: ThinkingLevel
   contextTokens: number | undefined
   contextWindow: number
@@ -32,8 +31,7 @@ export const emptyModelInfoState = (): ModelInfoState => ({
   contextPercent: undefined,
   contextTokens: undefined,
   contextWindow: 0,
-  modelId: 'no-model',
-  provider: undefined,
+  modelName: 'no-model',
   thinking: 'off',
   tokensPerSecond: undefined,
 })

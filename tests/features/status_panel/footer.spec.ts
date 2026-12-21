@@ -17,8 +17,7 @@ const model: ModelInfoState = {
   contextPercent: 12.5,
   contextTokens: 34_000,
   contextWindow: 272_000,
-  modelId: 'claude-opus-5',
-  provider: 'anthropic',
+  modelName: 'Claude Opus 5',
   thinking: 'medium',
   tokensPerSecond: 42.4,
 }
@@ -27,18 +26,17 @@ describe('renderFooterLine', () => {
   it.effect('puts context on the left and cache hit, throughput, model and thinking on the right', () =>
     Effect.sync(() => {
       const line = renderFooterLine(model, [], plain, 100)
-      expect(line).toBe(`ctx ■········· 12.5% · 34k / 272k${' '.repeat(12)}cache 87% · 42 tok/s · anthropic/claude-opus-5 ∴ medium`)
+      expect(line).toBe(`ctx ■········· 12.5% · 34k / 272k${' '.repeat(22)}cache 87% · 42 tok/s · Claude Opus 5 ∴ medium`)
       expect(visibleWidth(line)).toBe(100)
-      expect(renderFooterLine({ ...model, provider: undefined }, [], plain, 100)).toEndWith('42 tok/s · claude-opus-5 ∴ medium')
     })
   )
 
   it.effect('omits missing metrics and marks unknown context usage', () =>
     Effect.sync(() => {
       expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, [], plain, 80)).toBe(
-        `ctx ■········· 12.5% · 34k / 272k${' '.repeat(15)}anthropic/claude-opus-5 ∴ medium`
+        `ctx ■········· 12.5% · 34k / 272k${' '.repeat(25)}Claude Opus 5 ∴ medium`
       )
-      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 80)).toEndWith('42 tok/s · anthropic/claude-opus-5 ∴ medium')
+      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 80)).toEndWith('42 tok/s · Claude Opus 5 ∴ medium')
       expect(renderFooterLine(emptyModelInfoState(), [], plain, 40)).toBe(`ctx ·········· — / —${' '.repeat(6)}no-model ∴ off`)
     })
   )
@@ -60,10 +58,10 @@ describe('renderFooterLine', () => {
         { key: 'info', text: 'note', tone: 'info' as const },
       ]
       expect(renderFooterLine(model, statuses.slice(0, 2), tagged, 200)).toEndWith(
-        '<error>x failed · <muted>2 sub-agents · <muted>cache 87% · 42 tok/s · <muted>anthropic/claude-opus-5 <dim>∴ <muted>medium'
+        '<error>x failed · <muted>2 sub-agents · <muted>cache 87% · 42 tok/s · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>medium'
       )
       expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, statuses.slice(2), tagged, 200)).toEndWith(
-        '<muted>plain · <accent>note · <muted>anthropic/claude-opus-5 <dim>∴ <muted>medium'
+        '<muted>plain · <accent>note · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>medium'
       )
     })
   )
