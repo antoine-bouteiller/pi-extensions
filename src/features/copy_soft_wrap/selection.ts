@@ -5,7 +5,7 @@
 import { stripTerminalSequences, type TuiAltScreen } from '@earendil-works/pi-tui'
 import { Effect, Schema, type Scope } from 'effect'
 
-import { unwrapFramedSelection, unwrapSelection } from './unwrap.js'
+import { unwrapSelection } from './unwrap.js'
 
 // Private TuiAltScreen methods. Both clipboard copy paths and hasActiveSelection() read the selection text.
 const SELECTION_TEXT = 'getActiveSelectionText'
@@ -19,7 +19,6 @@ export class SelectionHookError extends Schema.TaggedError<SelectionHookError, {
 interface SelectionStart {
   readonly row: number
   readonly col: number
-  readonly scrollView: unknown
 }
 
 const selectionStart = (bounds: unknown): SelectionStart | undefined => {
@@ -29,7 +28,7 @@ const selectionStart = (bounds: unknown): SelectionStart | undefined => {
   }
   const row: unknown = Reflect.get(start, 'row')
   const col: unknown = Reflect.get(start, 'col')
-  return typeof row === 'number' && typeof col === 'number' ? { col, row, scrollView: Reflect.get(start, 'scrollView') } : undefined
+  return typeof row === 'number' && typeof col === 'number' ? { col, row } : undefined
 }
 
 /** Patch the fullscreen selection reader on `prototype` for the enclosing scope. `gutter` reads Pi's current `outputPad`. */
@@ -56,9 +55,7 @@ export const unwrapSelections = (prototype: TuiAltScreen, gutter: () => number):
           const line: unknown = Reflect.apply(sourceLine, this, [{ ...start, row: start.row + index }])
           return typeof line === 'string' ? stripTerminalSequences(line) : ''
         })
-        // Transcript table rows also sit between "│", so only rows outside the transcript are unframed.
-        const framed = start.scrollView === undefined ? unwrapFramedSelection({ lines, slices, startColumn: start.col }) : undefined
-        return framed ?? unwrapSelection({ gutter: gutter(), lines, slices, startColumn: start.col })
+        return unwrapSelection({ gutter: gutter(), lines, slices, startColumn: start.col })
       }
       Reflect.set(prototype, SELECTION_TEXT, patched)
       return Effect.succeed({ original, patched })
