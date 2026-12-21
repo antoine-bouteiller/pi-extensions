@@ -1,4 +1,3 @@
-import { visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from '@tests/utils/bun_effect.js'
 import { asExtensionContext, asResult } from '@tests/utils/casts.js'
 import { createFakePi } from '@tests/utils/fake_pi.js'
@@ -13,11 +12,8 @@ const runtime = runtimeWithEnvironment(process.env)
 
 interface Rendered {
   render: (width: number) => string[]
-  setWorkingStatusIndicator?: (indicator: unknown) => void
 }
 type Factory = (...args: unknown[]) => Rendered
-
-const previousEditor: Factory = () => ({ render: () => [] })
 
 const theme = {
   bold: (text: string) => text,
@@ -53,7 +49,6 @@ const harness = (mode: 'tui' | 'rpc' = 'tui', titleModel: TitleModel = {}) => {
     terminal: { columns: 80, rows: 30 },
   }
   const ui = {
-    editor: undefined as Factory | undefined,
     footer: undefined as Factory | undefined,
   }
   let usage = { contextWindow: 200_000, percent: 6.2, tokens: 12_345 }
@@ -77,10 +72,6 @@ const harness = (mode: 'tui' | 'rpc' = 'tui', titleModel: TitleModel = {}) => {
       find: (provider: string, id: string) => (titleModel.available === false ? undefined : { id, provider }),
     },
     ui: {
-      getEditorComponent: () => previousEditor,
-      setEditorComponent: (factory?: Factory) => {
-        ui.editor = factory
-      },
       setFooter: (factory?: Factory) => {
         ui.footer = factory
       },
@@ -102,8 +93,6 @@ const harness = (mode: 'tui' | 'rpc' = 'tui', titleModel: TitleModel = {}) => {
     emit: (name: string, event: unknown = {}) => Effect.promise(() => fixture.emit(name, event, ctx)),
     fixture,
     footerLine: (width: number) => ui.footer?.(tui, theme, {}).render(width) ?? [],
-    makeEditor: () => ui.editor?.(tui, { borderColor: (text: string) => text, selectList: {} }, {}),
-    previousEditor,
     renders: () => renders,
     replyTitle: () =>
       Effect.promise(async () => {
@@ -117,7 +106,6 @@ const harness = (mode: 'tui' | 'rpc' = 'tui', titleModel: TitleModel = {}) => {
     },
     titleModel,
     titleRequests,
-    topBorder: (width: number) => ui.editor?.(tui, { borderColor: (text: string) => text, selectList: {} }, {}).render(width)[0],
     ui,
   }
 }
@@ -136,17 +124,16 @@ describe('status panel', () => {
     })
   )
 
-  it.effect('shows activity, model and thinking in the editor border and context metrics in a one-line footer', () =>
+  it.effect('shows context metrics, model and thinking in a one-line footer', () =>
     Effect.gen(function* () {
       const panel = harness()
       panel.fixture.pi.getThinkingLevel = () => 'low'
       yield* panel.activate()
 
-      expect(panel.topBorder(60)).toBe(`╭─ ● Ready › gpt-test · low ${'─'.repeat(31)}╮`)
-      expect(panel.footerLine(60)).toEqual(['ctx ■········· 6.2% · 12k / 200k'])
+      expect(panel.footerLine(60)).toEqual([`ctx ■········· 6.2% · 12k / 200k${' '.repeat(7)}openai/gpt-test ∴ low`])
 
       yield* panel.emit('thinking_level_select', { level: 'high' })
-      expect(panel.topBorder(60)).toStartWith('╭─ ● Ready › gpt-test · high ')
+      expect(panel.footerLine(60)[0]).toEndWith('openai/gpt-test ∴ high')
 
       const now = Date.now()
       yield* panel.emit('message_end', {
@@ -154,8 +141,7 @@ describe('status panel', () => {
       })
       panel.setUsage({ contextWindow: 200_000, percent: 10, tokens: 20_000 })
       yield* panel.emit('agent_settled')
-      expect(panel.topBorder(60)).toStartWith('╭─ ● Ready ')
-      expect(panel.footerLine(60)[0]).toMatch(/^ctx ■········· 10\.0% · 20k \/ 200k +cache 90% · \d+ tok\/s$/)
+      expect(panel.footerLine(100)[0]).toMatch(/^ctx ■········· 10\.0% · 20k \/ 200k +cache 90% · \d+ tok\/s · openai\/gpt-test ∴ low$/)
     })
   )
 
@@ -167,7 +153,7 @@ describe('status panel', () => {
       const before = panel.renders()
       publishStatus('panel-test', { priority: 30, text: '2 sub-agents', tone: 'muted' })
       expect(panel.renders()).toBe(before + 1)
-      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents')
+      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents · openai/gpt-test ∴ off')
       yield* panel.deactivate()
       const after = panel.renders()
       publishStatus('panel-test', undefined)
@@ -175,50 +161,13 @@ describe('status panel', () => {
     })
   )
 
-  it.effect('frames every editor row within the terminal width', () =>
-    Effect.gen(function* () {
-      const panel = harness()
-      yield* panel.activate()
-      const lines = panel.makeEditor()?.render(40) ?? []
-      expect(lines.length).toBeGreaterThanOrEqual(3)
-      expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => 40))
-      expect(lines.at(-1)).toBe(`╰${'─'.repeat(38)}╯`)
-      for (const line of lines.slice(1, -1)) {
-        expect(line).toStartWith('│ ')
-        expect(line).toEndWith(' │')
-      }
-    })
-  )
-
-  it.effect("shows Pi's working or compaction indicator in place of ready while keeping the model", () =>
-    Effect.gen(function* () {
-      const panel = harness()
-      yield* panel.activate()
-      const editor = panel.makeEditor()
-      editor?.setWorkingStatusIndicator?.({ renderInBorder: () => 'Compacting…', renderSpinnerInBorder: () => '⠋' })
-      expect(editor?.render(40)[0]).toStartWith('╭─ Compacting… › gpt-test · off ─')
-      editor?.setWorkingStatusIndicator?.(undefined)
-      expect(editor?.render(40)[0]).toStartWith('╭─ ● Ready ')
-    })
-  )
-
-  it.effect('drops the status when the editor is too narrow and the frame when it is narrower still', () =>
-    Effect.gen(function* () {
-      const panel = harness()
-      yield* panel.activate()
-      expect(panel.topBorder(16)).toBe(`╭${'─'.repeat(14)}╮`)
-      expect(panel.topBorder(7)).toBe('─'.repeat(7))
-    })
-  )
-
-  it.effect('restores the previous editor and the stock footer on shutdown', () =>
+  it.effect('restores the stock footer on shutdown', () =>
     Effect.gen(function* () {
       const panel = harness()
       yield* panel.activate()
       expect(panel.ui.footer).toBeDefined()
       yield* panel.deactivate()
       expect(panel.ui.footer).toBeUndefined()
-      expect(panel.ui.editor).toBe(panel.previousEditor)
     })
   )
 
@@ -228,7 +177,6 @@ describe('status panel', () => {
       yield* panel.activate()
       yield* panel.emit('before_agent_start', { messageType: 'user', prompt: 'fix the login bug' })
       expect(panel.ui.footer).toBeUndefined()
-      expect(panel.ui.editor).toBeUndefined()
       expect(panel.titleRequests).toEqual([])
       expect(panel.sessionName()).toBeUndefined()
     })

@@ -4,8 +4,7 @@ import { Cause, Clock, Effect, MutableRef, Scope } from 'effect'
 import { StatusBar, type StatusBarApi } from '#shared/effect/app_services'
 import { isTrue } from '#shared/utils/predicates'
 
-import { StatusEditor } from './editor.js'
-import { renderFooterLine, renderStatusLine } from './footer.js'
+import { renderFooterLine } from './footer.js'
 import { emptyModelInfoState, type ModelInfoState, turnMetrics } from './state.js'
 
 /*
@@ -33,8 +32,6 @@ const promptTitle = (prompt: string): string => {
   return line.length > FALLBACK_TITLE_LENGTH ? `${line.slice(0, FALLBACK_TITLE_LENGTH - 1).trimEnd()}…` : line
 }
 
-type EditorFactory = ReturnType<ExtensionContext['ui']['getEditorComponent']>
-
 export interface PanelHandlers {
   readonly sessionStart: (event: PiEvent<'session_start'>, ctx: ExtensionContext) => Effect.Effect<void, never, StatusBar | Scope.Scope>
   readonly beforeAgentStart: (event: PiEvent<'before_agent_start'>, ctx: ExtensionContext) => Effect.Effect<void>
@@ -49,7 +46,6 @@ export interface PanelHandlers {
 export const makePanelController = (pi: ExtensionAPI): PanelHandlers => {
   const modelState = MutableRef.make<ModelInfoState>(emptyModelInfoState())
   let requestRender: (() => void) | undefined
-  let previousEditor: EditorFactory | undefined
   let installed = false
   let sessionScope: Scope.Scope | undefined
   let titleRequested = false
@@ -70,6 +66,7 @@ export const makePanelController = (pi: ExtensionAPI): PanelHandlers => {
       contextTokens: usage?.tokens ?? undefined,
       contextWindow: usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
       modelId: ctx.model?.id ?? 'no-model',
+      provider: ctx.model?.provider,
       thinking: isTrue(ctx.model?.reasoning) ? pi.getThinkingLevel() : 'off',
     }
   }
@@ -124,13 +121,6 @@ export const makePanelController = (pi: ExtensionAPI): PanelHandlers => {
     })
     unsubscribeStatuses?.()
     unsubscribeStatuses = statusBar.subscribe(() => requestRender?.())
-    if (!installed) {
-      previousEditor = ctx.ui.getEditorComponent()
-    }
-    ctx.ui.setEditorComponent(
-      (tui, theme, keybindings) =>
-        new StatusEditor(tui, theme, keybindings, (width, color, activity) => renderStatusLine(getModel(), ctx.ui.theme, width, color, activity))
-    )
     installed = true
   }
 
@@ -174,10 +164,8 @@ export const makePanelController = (pi: ExtensionAPI): PanelHandlers => {
         unsubscribeStatuses = undefined
         if (ctx.mode === 'tui' && installed) {
           ctx.ui.setFooter(undefined)
-          ctx.ui.setEditorComponent(previousEditor)
         }
         installed = false
-        previousEditor = undefined
         sessionScope = undefined
       }),
     sessionStart: (_event, ctx) =>

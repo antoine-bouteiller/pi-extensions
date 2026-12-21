@@ -22,7 +22,7 @@ pi install git:github.com/antoine-bouteiller/pi-extensions
 - `prompt_rewind` — Edit your prompt when cancelling before a response.
 - `provider_retry` — Extend retries to server and unknown-status provider failures, except an expired Claude Code login. When Meridian reports an upstream stall while `api.anthropic.com` is unreachable, hold the turn until the network returns, then retry it.
 - `rules` — Load rules from `.claude/rules/` and `.agents/rules/`.
-- `status_panel` — Show activity, model, and thinking in the editor border, and context, status entries, cache hit, and throughput in a one-line footer. Name an unnamed session from its first prompt, so `/resume` and the terminal title (and the Rex pane name) show it. With `"sessionTitleModel": "<provider>/<model-id>"` in `settings.json`, that model writes a short title in the background. Otherwise, or when the model is unavailable or fails, the name is the prompt's first 40 characters.
+- `status_panel` — Show context, status entries, cache hit, throughput, model, and thinking in a one-line footer. Name an unnamed session from its first prompt, so `/resume` and the terminal title (and the Rex pane name) show it. With `"sessionTitleModel": "<provider>/<model-id>"` in `settings.json`, that model writes a short title in the background. Otherwise, or when the model is unavailable or fails, the name is the prompt's first 40 characters.
 - `subagents` — Delegate to headless Pi sub-agents and receive their results automatically. In Rex, the session shows as working while a sub-agent runs.
 - `teleport` — `/teleport` moves the session to another Rex host. See [Teleport](#teleport).
 - `webfetch` — Fetch URLs as Markdown, text, or HTML.

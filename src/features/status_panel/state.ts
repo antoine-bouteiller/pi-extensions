@@ -4,6 +4,7 @@ type ThinkingLevel = ReturnType<ExtensionAPI['getThinkingLevel']>
 
 export interface ModelInfoState {
   modelId: string
+  provider: string | undefined
   thinking: ThinkingLevel
   contextTokens: number | undefined
   contextWindow: number
@@ -32,6 +33,7 @@ export const emptyModelInfoState = (): ModelInfoState => ({
   contextTokens: undefined,
   contextWindow: 0,
   modelId: 'no-model',
+  provider: undefined,
   thinking: 'off',
   tokensPerSecond: undefined,
 })

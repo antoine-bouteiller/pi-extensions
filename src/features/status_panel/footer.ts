@@ -1,7 +1,4 @@
-import { stripVTControlCharacters } from 'node:util'
-
 import { type ThemeColor } from '@earendil-works/pi-coding-agent'
-import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui'
 
 import { type StatusEntry } from '#shared/state/status_bar'
 
@@ -33,26 +30,9 @@ const contextColor = (percent: number): ThemeColor => {
   return 'muted'
 }
 
-/**
- * Activity, model and thinking level, embedded in the editor's top border and drawn in its color.
- * `activity` renders Pi's working indicator into whatever width the model leaves; without it the agent is ready.
- */
-export const renderStatusLine = (
-  model: ModelInfoState,
-  theme: StatusTheme,
-  width: number,
-  color: (text: string) => string,
-  activity?: (width: number) => string
-): string => {
-  const tail = color(` › ${model.modelId} · ${model.thinking}`)
-  const head =
-    activity === undefined ? theme.bold(color('● Ready')) : color(stripVTControlCharacters(activity(Math.max(1, width - visibleWidth(tail)))))
-  return truncateToWidth(`${head}${tail}`, width)
-}
-
-/** Context usage on the left; shared status entries, then last-turn cache hit and throughput, on the right. */
+/** Context usage on the left; shared status entries, last-turn cache hit and throughput, then model and thinking level, on the right. */
 export const renderFooterLine = (model: ModelInfoState, statuses: readonly StatusEntry[], theme: StatusTheme, width: number): string => {
-  const { cacheHitPercent, contextPercent, contextTokens, contextWindow, tokensPerSecond } = model
+  const { cacheHitPercent, contextPercent, contextTokens, contextWindow, modelId, provider, thinking, tokensPerSecond } = model
   const window = contextWindow > 0 ? formatTokens(contextWindow) : '—'
   const known = contextPercent !== undefined && contextTokens !== undefined
   const color = known ? contextColor(contextPercent) : 'muted'
@@ -69,6 +49,7 @@ export const renderFooterLine = (model: ModelInfoState, statuses: readonly Statu
   const right = [
     ...statuses.map((entry) => theme.fg(TONE_COLORS[entry.tone ?? 'muted'], entry.text)),
     ...(metrics === '' ? [] : [theme.fg('muted', metrics)]),
+    `${theme.fg('muted', provider === undefined ? modelId : `${provider}/${modelId}`)} ${theme.fg('dim', '∴')} ${theme.fg('muted', thinking)}`,
   ].join(' · ')
   return columns(context, right, width)
 }

@@ -2,15 +2,13 @@ import { visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from '@tests/utils/bun_effect.js'
 import { Effect } from 'effect'
 
-import { renderFooterLine, renderStatusLine, type StatusTheme } from '@/features/status_panel/footer.js'
+import { renderFooterLine, type StatusTheme } from '@/features/status_panel/footer.js'
 import { emptyModelInfoState, type ModelInfoState } from '@/features/status_panel/state.js'
 
 const plain: StatusTheme = {
   bold: (text) => text,
   fg: (_color, text) => text,
 }
-const identity = (text: string) => text
-const border = (text: string) => `[${text}]`
 const tagged: StatusTheme = { ...plain, fg: (color, text) => `<${color}>${text}` }
 
 const model: ModelInfoState = {
@@ -20,54 +18,28 @@ const model: ModelInfoState = {
   contextTokens: 34_000,
   contextWindow: 272_000,
   modelId: 'claude-opus-5',
+  provider: 'anthropic',
   thinking: 'medium',
   tokensPerSecond: 42.4,
 }
 
-describe('renderStatusLine', () => {
-  it.effect('shows ready, model and thinking level', () =>
-    Effect.sync(() => {
-      expect(renderStatusLine(model, plain, 80, identity)).toBe('● Ready › claude-opus-5 · medium')
-      expect(visibleWidth(renderStatusLine(model, plain, 12, identity))).toBeLessThanOrEqual(12)
-    })
-  )
-
-  it.effect('replaces ready with the activity, giving it only the width the model leaves', () =>
-    Effect.sync(() => {
-      const widths: number[] = []
-      const activity = (width: number) => {
-        widths.push(width)
-        return '⠋ Working…'
-      }
-      expect(renderStatusLine(model, plain, 40, identity, activity)).toBe('⠋ Working… › claude-opus-5 · medium')
-      expect(widths).toEqual([40 - ' › claude-opus-5 · medium'.length])
-    })
-  )
-
-  it.effect('draws the whole status in the border color, dropping the activity colors', () =>
-    Effect.sync(() => {
-      expect(renderStatusLine(model, plain, 80, border)).toBe('[● Ready][ › claude-opus-5 · medium]')
-      expect(renderStatusLine(model, plain, 80, border, () => '\u001B[36m⠋\u001B[39m Working…')).toBe('[⠋ Working…][ › claude-opus-5 · medium]')
-    })
-  )
-})
-
 describe('renderFooterLine', () => {
-  it.effect('puts context on the left and cache hit and throughput on the right', () =>
+  it.effect('puts context on the left and cache hit, throughput, model and thinking on the right', () =>
     Effect.sync(() => {
-      const line = renderFooterLine(model, [], plain, 60)
-      expect(line).toBe(`ctx ■········· 12.5% · 34k / 272k${' '.repeat(7)}cache 87% · 42 tok/s`)
-      expect(visibleWidth(line)).toBe(60)
+      const line = renderFooterLine(model, [], plain, 100)
+      expect(line).toBe(`ctx ■········· 12.5% · 34k / 272k${' '.repeat(12)}cache 87% · 42 tok/s · anthropic/claude-opus-5 ∴ medium`)
+      expect(visibleWidth(line)).toBe(100)
+      expect(renderFooterLine({ ...model, provider: undefined }, [], plain, 100)).toEndWith('42 tok/s · claude-opus-5 ∴ medium')
     })
   )
 
   it.effect('omits missing metrics and marks unknown context usage', () =>
     Effect.sync(() => {
-      expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, [], plain, 40)).toBe(
-        'ctx ■········· 12.5% · 34k / 272k'
+      expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, [], plain, 80)).toBe(
+        `ctx ■········· 12.5% · 34k / 272k${' '.repeat(15)}anthropic/claude-opus-5 ∴ medium`
       )
-      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 40).trimEnd()).toEndWith('42 tok/s')
-      expect(renderFooterLine(emptyModelInfoState(), [], plain, 40)).toBe('ctx ·········· — / —')
+      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 80)).toEndWith('42 tok/s · anthropic/claude-opus-5 ∴ medium')
+      expect(renderFooterLine(emptyModelInfoState(), [], plain, 40)).toBe(`ctx ·········· — / —${' '.repeat(6)}no-model ∴ off`)
     })
   )
 
@@ -79,7 +51,7 @@ describe('renderFooterLine', () => {
     })
   )
 
-  it.effect('lists shared status entries in tone color before the metrics', () =>
+  it.effect('lists shared status entries in tone color before the metrics and model', () =>
     Effect.sync(() => {
       const statuses = [
         { key: 'feature:x', priority: 10, text: 'x failed', tone: 'error' as const },
@@ -88,10 +60,10 @@ describe('renderFooterLine', () => {
         { key: 'info', text: 'note', tone: 'info' as const },
       ]
       expect(renderFooterLine(model, statuses.slice(0, 2), tagged, 200)).toEndWith(
-        '<error>x failed · <muted>2 sub-agents · <muted>cache 87% · 42 tok/s'
+        '<error>x failed · <muted>2 sub-agents · <muted>cache 87% · 42 tok/s · <muted>anthropic/claude-opus-5 <dim>∴ <muted>medium'
       )
       expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, statuses.slice(2), tagged, 200)).toEndWith(
-        '<muted>plain · <accent>note'
+        '<muted>plain · <accent>note · <muted>anthropic/claude-opus-5 <dim>∴ <muted>medium'
       )
     })
   )
