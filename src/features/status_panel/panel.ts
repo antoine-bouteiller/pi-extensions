@@ -65,7 +65,7 @@ export const makePanelController = (pi: ExtensionAPI): PanelHandlers => {
       contextPercent: usage?.percent ?? undefined,
       contextTokens: usage?.tokens ?? undefined,
       contextWindow: usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
-      modelName: ctx.model?.name ?? ctx.model?.id ?? 'no-model',
+      modelName: ctx.model?.name ?? ctx.model?.id ?? 'No model',
       thinking: isTrue(ctx.model?.reasoning) ? pi.getThinkingLevel() : 'off',
     }
   }

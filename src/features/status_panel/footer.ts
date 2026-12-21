@@ -20,15 +20,15 @@ const TONE_COLORS = {
   warning: 'warning',
 } satisfies Record<NonNullable<StatusEntry['tone']>, ThemeColor>
 
-const THINKING_COLORS = {
-  high: 'thinkingHigh',
-  low: 'thinkingLow',
-  max: 'thinkingMax',
-  medium: 'thinkingMedium',
-  minimal: 'thinkingMinimal',
-  off: 'thinkingOff',
-  xhigh: 'thinkingXhigh',
-} satisfies Record<ThinkingLevel, ThemeColor>
+const THINKING_LABELS = {
+  high: ['thinkingHigh', 'High'],
+  low: ['thinkingLow', 'Low'],
+  max: ['thinkingMax', 'Max'],
+  medium: ['thinkingMedium', 'Medium'],
+  minimal: ['thinkingMinimal', 'Minimal'],
+  off: ['thinkingOff', 'Off'],
+  xhigh: ['thinkingXhigh', 'XHigh'],
+} satisfies Record<ThinkingLevel, [ThemeColor, string]>
 
 const contextColor = (percent: number): ThemeColor => {
   if (percent >= 90) {
@@ -49,17 +49,18 @@ export const renderFooterLine = (model: ModelInfoState, statuses: readonly Statu
   const filled = known ? Math.round((Math.max(0, Math.min(100, contextPercent)) / 100) * CONTEXT_BAR_WIDTH) : 0
   const bar = `${theme.fg(color, '■'.repeat(filled))}${theme.fg('dim', '·'.repeat(CONTEXT_BAR_WIDTH - filled))}`
   const values = known ? `${contextPercent.toFixed(1)}% · ${formatTokens(contextTokens)} / ${window}` : `— / ${window}`
-  const context = `${theme.fg(color, 'ctx')} ${bar} ${theme.fg(color, values)}`
+  const context = `${theme.fg(color, 'Ctx')} ${bar} ${theme.fg(color, values)}`
   const metrics = [
-    cacheHitPercent === undefined ? undefined : `cache ${cacheHitPercent.toFixed(0)}%`,
+    cacheHitPercent === undefined ? undefined : `Cache ${cacheHitPercent.toFixed(0)}%`,
     tokensPerSecond === undefined ? undefined : `${Math.round(tokensPerSecond)} tok/s`,
   ]
     .filter((value) => value !== undefined)
     .join(' · ')
+  const [thinkingColor, thinkingLabel] = THINKING_LABELS[thinking]
   const right = [
     ...statuses.map((entry) => theme.fg(TONE_COLORS[entry.tone ?? 'muted'], entry.text)),
     ...(metrics === '' ? [] : [theme.fg('muted', metrics)]),
-    `${theme.fg('muted', modelName)} ${theme.fg('dim', '∴')} ${theme.fg(THINKING_COLORS[thinking], thinking)}`,
+    `${theme.fg('muted', modelName)} ${theme.fg('dim', '∴')} ${theme.fg(thinkingColor, thinkingLabel)}`,
   ].join(' · ')
   return columns(context, right, width)
 }

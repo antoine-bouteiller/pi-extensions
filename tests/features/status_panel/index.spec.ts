@@ -130,10 +130,10 @@ describe('status panel', () => {
       panel.fixture.pi.getThinkingLevel = () => 'low'
       yield* panel.activate()
 
-      expect(panel.footerLine(60)).toEqual([`ctx ■········· 6.2% · 12k / 200k${' '.repeat(14)}GPT Test ∴ low`])
+      expect(panel.footerLine(60)).toEqual([`Ctx ■········· 6.2% · 12k / 200k${' '.repeat(14)}GPT Test ∴ Low`])
 
       yield* panel.emit('thinking_level_select', { level: 'high' })
-      expect(panel.footerLine(60)[0]).toEndWith('GPT Test ∴ high')
+      expect(panel.footerLine(60)[0]).toEndWith('GPT Test ∴ High')
 
       const now = Date.now()
       yield* panel.emit('message_end', {
@@ -141,7 +141,7 @@ describe('status panel', () => {
       })
       panel.setUsage({ contextWindow: 200_000, percent: 10, tokens: 20_000 })
       yield* panel.emit('agent_settled')
-      expect(panel.footerLine(100)[0]).toMatch(/^ctx ■········· 10\.0% · 20k \/ 200k +cache 90% · \d+ tok\/s · GPT Test ∴ low$/)
+      expect(panel.footerLine(100)[0]).toMatch(/^Ctx ■········· 10\.0% · 20k \/ 200k +Cache 90% · \d+ tok\/s · GPT Test ∴ Low$/)
     })
   )
 
@@ -153,7 +153,7 @@ describe('status panel', () => {
       const before = panel.renders()
       publishStatus('panel-test', { priority: 30, text: '2 sub-agents', tone: 'muted' })
       expect(panel.renders()).toBe(before + 1)
-      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents · GPT Test ∴ off')
+      expect(panel.footerLine(80)[0]).toEndWith('2 sub-agents · GPT Test ∴ Off')
       yield* panel.deactivate()
       const after = panel.renders()
       publishStatus('panel-test', undefined)

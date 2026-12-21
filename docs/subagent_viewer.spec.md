@@ -109,7 +109,7 @@ renderFooterLine(model: ModelInfoState, statuses: readonly StatusEntry[], theme:
 ```
 
 ```text
-ctx ■■······ 12.5% · 34k / 272k            1 background poll (12s) · 2 sub-agents · cache 87% · 42 tok/s
+Ctx ■■······ 12.5% · 34k / 272k            1 background poll (12s) · 2 sub-agents · Cache 87% · 42 tok/s
 ```
 
 Each entry renders as `entry.text` in its tone's color, joined by `·`, in
@@ -209,7 +209,7 @@ longer reads `icon`. A feature-health error publishes
   — demonstrates `[SO-1]`
 - `[VC-2]` `renderFooterLine` with the tagged theme and entries `{ key: 'subagents', priority: 30,
 tone: 'muted', text: '2 sub-agents' }` and `{ key: 'feature:x', priority: 10, tone: 'error', text:
-'x failed' }` yields the right column `<error>x failed · <muted>2 sub-agents · <muted>cache 87% ·
+'x failed' }` yields the right column `<error>x failed · <muted>2 sub-agents · <muted>Cache 87% ·
 42 tok/s`. Publishing a status entry while the panel is installed triggers
   `requestRender`. — demonstrates `[SO-2]`
 - `[VC-3]` With no children, `/subagents` notifies `No running sub-agents.`. With children `a`

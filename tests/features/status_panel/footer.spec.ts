@@ -26,7 +26,7 @@ describe('renderFooterLine', () => {
   it.effect('puts context on the left and cache hit, throughput, model and thinking on the right', () =>
     Effect.sync(() => {
       const line = renderFooterLine(model, [], plain, 100)
-      expect(line).toBe(`ctx ■········· 12.5% · 34k / 272k${' '.repeat(22)}cache 87% · 42 tok/s · Claude Opus 5 ∴ medium`)
+      expect(line).toBe(`Ctx ■········· 12.5% · 34k / 272k${' '.repeat(22)}Cache 87% · 42 tok/s · Claude Opus 5 ∴ Medium`)
       expect(visibleWidth(line)).toBe(100)
     })
   )
@@ -34,18 +34,18 @@ describe('renderFooterLine', () => {
   it.effect('omits missing metrics and marks unknown context usage', () =>
     Effect.sync(() => {
       expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, [], plain, 80)).toBe(
-        `ctx ■········· 12.5% · 34k / 272k${' '.repeat(25)}Claude Opus 5 ∴ medium`
+        `Ctx ■········· 12.5% · 34k / 272k${' '.repeat(25)}Claude Opus 5 ∴ Medium`
       )
-      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 80)).toEndWith('42 tok/s · Claude Opus 5 ∴ medium')
-      expect(renderFooterLine(emptyModelInfoState(), [], plain, 40)).toBe(`ctx ·········· — / —${' '.repeat(6)}no-model ∴ off`)
+      expect(renderFooterLine({ ...model, cacheHitPercent: undefined }, [], plain, 80)).toEndWith('42 tok/s · Claude Opus 5 ∴ Medium')
+      expect(renderFooterLine(emptyModelInfoState(), [], plain, 40)).toBe(`Ctx ·········· — / —${' '.repeat(6)}No model ∴ Off`)
     })
   )
 
   it.effect('escalates the context colour as the window fills', () =>
     Effect.sync(() => {
-      expect(renderFooterLine({ ...model, contextPercent: 69 }, [], tagged, 80)).toStartWith('<muted>ctx')
-      expect(renderFooterLine({ ...model, contextPercent: 70 }, [], tagged, 80)).toStartWith('<warning>ctx')
-      expect(renderFooterLine({ ...model, contextPercent: 90 }, [], tagged, 80)).toStartWith('<error>ctx')
+      expect(renderFooterLine({ ...model, contextPercent: 69 }, [], tagged, 80)).toStartWith('<muted>Ctx')
+      expect(renderFooterLine({ ...model, contextPercent: 70 }, [], tagged, 80)).toStartWith('<warning>Ctx')
+      expect(renderFooterLine({ ...model, contextPercent: 90 }, [], tagged, 80)).toStartWith('<error>Ctx')
     })
   )
 
@@ -58,10 +58,10 @@ describe('renderFooterLine', () => {
         { key: 'info', text: 'note', tone: 'info' as const },
       ]
       expect(renderFooterLine(model, statuses.slice(0, 2), tagged, 200)).toEndWith(
-        '<error>x failed · <muted>2 sub-agents · <muted>cache 87% · 42 tok/s · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>medium'
+        '<error>x failed · <muted>2 sub-agents · <muted>Cache 87% · 42 tok/s · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>Medium'
       )
       expect(renderFooterLine({ ...model, cacheHitPercent: undefined, tokensPerSecond: undefined }, statuses.slice(2), tagged, 200)).toEndWith(
-        '<muted>plain · <accent>note · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>medium'
+        '<muted>plain · <accent>note · <muted>Claude Opus 5 <dim>∴ <thinkingMedium>Medium'
       )
     })
   )

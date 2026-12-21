@@ -31,7 +31,7 @@ export const emptyModelInfoState = (): ModelInfoState => ({
   contextPercent: undefined,
   contextTokens: undefined,
   contextWindow: 0,
-  modelName: 'no-model',
+  modelName: 'No model',
   thinking: 'off',
   tokensPerSecond: undefined,
 })
