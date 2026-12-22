@@ -165,8 +165,7 @@ export const feature = ((options: FeatureOptions<PeerDependencies> = {}) => {
               'Set session or tab only when the user names a Rex session or tab to open the agent in. A named tab that exists gets a split; otherwise a tab with that name is created.',
             ],
             promptSnippet: 'Open an independent Pi agent in a new Rex tab',
-            renderCall: (args, theme, context) =>
-              renderCall('open_agent', args.name === undefined ? args.model : `${args.name} · ${args.model}`, args.message, theme, context.expanded),
+            renderCall: (args, theme, context) => renderCall('open_agent', args.model, args.message, theme, context.expanded),
             renderResult,
           })
         registerOpen([], [])

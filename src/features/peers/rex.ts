@@ -205,7 +205,7 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
    * Splits the requested tab, else opens a new tab, in the requested session, else the folder's session, else the
    * caller's. A missing requested or folder session is created.
    */
-  const place = (ctx: ExtensionContext, session: string, label: string, openRequest: OpenRequest, command: string[]) =>
+  const place = (ctx: ExtensionContext, session: string, openRequest: OpenRequest, command: string[]) =>
     Effect.gen(function* () {
       const path = yield* Path
       const { directory, session: requested, tab } = openRequest
@@ -220,10 +220,24 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
               return split
             }
           }
-          return yield* exec(ctx.cwd, ['window', 'new', '-s', rexSession, tab ?? label, '--focus=false', '-c', target, ...launch])
+          return yield* exec(ctx.cwd, [
+            'window',
+            'new',
+            '-s',
+            rexSession,
+            ...(tab === undefined ? [] : [tab]),
+            '--focus=false',
+            '-c',
+            target,
+            ...launch,
+          ])
         })
       const createSession = () =>
-        request(ctx.cwd, ['new', requested ?? path.basename(target), '-c', target, '--window', tab ?? label, ...launch], CreatedSessionSchema).pipe(
+        request(
+          ctx.cwd,
+          ['new', requested ?? path.basename(target), '-c', target, ...(tab === undefined ? [] : ['--window', tab]), ...launch],
+          CreatedSessionSchema
+        ).pipe(
           Effect.tap((created) =>
             Effect.sync(() => {
               if (requested === undefined) {
@@ -330,7 +344,6 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
         const self = yield* caller()
         const fs = yield* FileSystem
         const random = yield* SecureRandom
-        const label = openRequest.name ?? `${openRequest.provider}/${openRequest.model}`
         const opened = `${root}/inbox/open-${yield* random.uuidV4()}`
         yield* fs.makeDirectory(opened, { recursive: true }).pipe(Effect.mapError((error) => peerError(error.message)))
         yield* writeInbox(opened, openRequest.text)
@@ -352,11 +365,10 @@ export const makeRexBackend = (pi: ExtensionAPI, environment: EnvApi, options: R
               if (signal?.aborted === true) {
                 return yield* peerError('Cancelled before creating a tab.')
               }
-              return yield* place(ctx, self.group, label, openRequest, command)
+              return yield* place(ctx, self.group, openRequest, command)
             })
           )
           .pipe(Effect.tapError(() => fs.remove(opened, { recursive: true }).pipe(Effect.ignore)))
-        yield* exec(ctx.cwd, ['block', 'rename', '-s', created.session, created.block, label]).pipe(Effect.ignore)
         if (!(yield* awaitPresence(created.block, opened))) {
           return yield* peerError(`Tab ${created.block} was created and remains open. Pi did not report itself within 30 seconds.`)
         }

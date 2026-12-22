@@ -116,10 +116,10 @@ children.
 Inside Rex (`REX_BLOCK` set), the `peers` feature exposes these tools.
 Elsewhere, they fail with a message.
 
-- `open_agent({model,message,name?,thinking?,cwd?,session?,tab?})` opens one new tab in the
+- `open_agent({model,message,thinking?,cwd?,session?,tab?})` opens one new tab in the
   caller's Rex session, without moving focus, runs an independent top-level Pi there, and gives it
   the task. Rex reads the interactive shell startup files in the target folder before starting Pi.
-  The pane is labelled with `name`, else the model, and a new tab takes the same label.
+  The pane and a new tab keep Rex's default labels, as when Pi is started by hand.
   `cwd` elsewhere opens the tab in a session named after the folder, reused for later opens and
   recreated when gone. `session` names a Rex session by label or ID instead, created with that
   label when missing. `tab` names a tab in that session: the agent opens as a split of it, or in a

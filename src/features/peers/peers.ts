@@ -29,7 +29,6 @@ export const OpenAgentParams = Type.Object({
   ),
   message: AgentMessageParam,
   model: AgentModelParam,
-  name: Type.Optional(AgentNameParam('Short pane label, for example "Review auth". Defaults to the model.')),
   session: Type.Optional(
     AgentNameParam(
       'Rex session label or ID, only when the user names a session. Created with this label when missing. Defaults to the current session, or with cwd, a session for that folder.'
@@ -37,7 +36,7 @@ export const OpenAgentParams = Type.Object({
   ),
   tab: Type.Optional(
     AgentNameParam(
-      'Rex tab label or ID in that session, only when the user names a tab. The agent opens as a split in this tab, or in a new tab with this label when missing. Defaults to a new tab labeled with name.'
+      'Rex tab label or ID in that session, only when the user names a tab. The agent opens as a split in this tab, or in a new tab with this label when missing. Defaults to a new unlabeled tab.'
     )
   ),
   thinking: Type.Optional(AgentThinkingParam),
@@ -63,13 +62,12 @@ export interface Peer {
 export interface OpenRequest {
   readonly provider: string
   readonly model: string
-  readonly name?: string
   readonly thinking?: string
   /** Resolved; undefined means `ctx.cwd`. */
   readonly directory?: string
   /** Session label or ID; undefined means the folder's session, else the caller's. */
   readonly session?: string
-  /** Tab label or ID to split; undefined means a new tab labeled with `name`. */
+  /** Tab label or ID to split; undefined means a new unlabeled tab. */
   readonly tab?: string
   /** Opening header, blank line, then the task. */
   readonly text: string
@@ -164,7 +162,7 @@ export const makePeerHandlers = (backend: PeerBackend | undefined, loadSettings:
         const message = yield* checkAgentMessage(params.message)
         const { model, provider } = yield* splitAgentModel(params.model)
         if (!Value.Check(OpenAgentParams, params)) {
-          return yield* peerError('name, session, and tab must be single-line labels, thinking a supported level, and cwd a path.')
+          return yield* peerError('session and tab must be single-line labels, thinking a supported level, and cwd a path.')
         }
         const directory = params.cwd === undefined ? undefined : yield* resolveAgentDirectory(ctx.cwd, params.cwd)
         const { models } = yield* availableModels(ctx)
@@ -179,7 +177,6 @@ export const makePeerHandlers = (backend: PeerBackend | undefined, loadSettings:
             provider,
             text,
             ...(directory !== undefined && { directory }),
-            ...(params.name !== undefined && { name: params.name }),
             ...(params.session !== undefined && { session: params.session }),
             ...(params.tab !== undefined && { tab: params.tab }),
             ...(params.thinking !== undefined && { thinking: params.thinking }),

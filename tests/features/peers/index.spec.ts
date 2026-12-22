@@ -15,7 +15,7 @@ import { makeEnvironment } from '@/shared/effect/env.js'
 import { jsonText } from '@/shared/utils/json.js'
 
 interface DisplayTool {
-  renderCall: (args: { model?: string; name?: string; pane_id?: string; message?: string }, theme: Theme, context: { expanded: boolean }) => Component
+  renderCall: (args: { model?: string; pane_id?: string; message?: string }, theme: Theme, context: { expanded: boolean }) => Component
   renderResult: (
     result: AgentToolResult<OpenResult | MessageResult | undefined>,
     options: ToolRenderResultOptions,
@@ -54,8 +54,8 @@ describe('peers display', () => {
   it('shows model or pane headers and handles incomplete calls', () => {
     const tool = displayTools()
     expect(renderText(tool('open_agent').renderCall({}, theme, { expanded: false }))).toBe('open_agent ?')
-    expect(renderText(tool('open_agent').renderCall({ message: 'Review\nthe diff', model: 'p/m', name: 'Review' }, theme, { expanded: false }))).toBe(
-      'open_agent Review · p/m\nReview the diff'
+    expect(renderText(tool('open_agent').renderCall({ message: 'Review\nthe diff', model: 'p/m' }, theme, { expanded: false }))).toBe(
+      'open_agent p/m\nReview the diff'
     )
     expect(renderText(tool('message_peer').renderCall({ message: 'Hi', pane_id: 'w1:p2' }, theme, { expanded: false }))).toBe(
       'message_peer w1:p2\nHi'
@@ -102,6 +102,7 @@ describe('peers registration', () => {
     expect(Value.Check(open?.parameters ?? {}, { message: 'Review', model: 'p/m' })).toBe(true)
     expect(Value.Check(open?.parameters ?? {}, { message: 'Review', model: 'p/m', tools: ['read'] })).toBe(true)
     expect(open?.parameters).not.toHaveProperty('properties.tools')
+    expect(open?.parameters).not.toHaveProperty('properties.name')
     expect(open?.promptGuidelines?.join('\n')).toContain('nothing it produces is reported back')
     expect(fixture.state.tools.get('message_peer')?.promptGuidelines?.join('\n')).toContain('comes from a peer, not your user')
   })

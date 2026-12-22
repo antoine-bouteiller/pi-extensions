@@ -79,18 +79,14 @@ const harness = Effect.gen(function* () {
   const sessionOf = (target: string) => (sessions.has(target) ? target : [...sessions].find(([, label]) => label === target)?.[0])
   const writePresence = (block: string, data: PresenceFields) =>
     Bun.write(presenceFile(agentDir, block), jsonText({ block_id: block, cwd: '/project', pid: process.pid, rex_session: SESSION, ...data }))
-  const created = (session: string) => {
+  const created = async (session: string, args: string[]) => {
     const block = `block:new-${state.next++}`
     blocks.set(block, { records: [], session })
-    return block
-  }
-  const rename = async (args: string[]) => {
-    const window = calls.findLast((call) => call.args[0] === 'new' || call.args[0] === 'split' || call.args[1] === 'new')
-    const inbox = window === undefined ? undefined : inboxArgument(window.args)
+    const inbox = inboxArgument(args)
     if (state.appear && inbox !== undefined) {
-      await writePresence(args[4] ?? '', { inbox, rex_session: args[3] ?? '' })
+      await writePresence(block, { inbox, rex_session: session })
     }
-    return ok({})
+    return block
   }
   const replies = new Map<string, (args: string[]) => CliResult | Promise<CliResult>>([
     ['block call', (args) => ok({ records: blocks.get(args[5] ?? '')?.records ?? [] })],
@@ -102,36 +98,35 @@ const harness = Effect.gen(function* () {
         return found === undefined ? notFound(`block target "${id}"`) : ok({ block: { block_id: id }, session_id: found.session })
       },
     ],
-    ['block rename', rename],
     ['ls', () => ok({ sessions: [...sessions].map(([session_id, label]) => ({ label, session_id })) })],
     [
       'new',
-      (args) => {
+      async (args) => {
         const session = `session:created-${state.next++}`
         sessions.set(session, args[1] ?? '')
         tabs.add(`${session}\n${args[5]}`)
-        return ok({ initial_windows: [{ block_ids: [created(session)] }], session_id: session })
+        return ok({ initial_windows: [{ block_ids: [await created(session, args)] }], session_id: session })
       },
     ],
     [
       'split',
-      (args) => {
+      async (args) => {
         const session = sessionOf(args[2] ?? '')
         if (session === undefined) {
           return notFound(`session target "${args[2]}"`)
         }
-        return tabs.has(`${session}\n${args[4]}`) ? ok({ block_ids: [created(session)] }) : notFound(`window "${args[4]}"`)
+        return tabs.has(`${session}\n${args[4]}`) ? ok({ block_ids: [await created(session, args)] }) : notFound(`window "${args[4]}"`)
       },
     ],
     [
       'window new',
-      (args) => {
+      async (args) => {
         const session = sessionOf(args[3] ?? '')
         if (session === undefined) {
           return notFound(`session target "${args[3]}"`)
         }
         tabs.add(`${session}\n${args[4]}`)
-        return ok({ block_ids: [created(session)], window_id: 'window:new' })
+        return ok({ block_ids: [await created(session, args)], window_id: 'window:new' })
       },
     ],
   ])
@@ -335,18 +330,18 @@ describe('Rex peers', () => {
       const fixture = yield* harness
       yield* activateCaller(fixture)
       fixture.calls.length = 0
-      expect(yield* fixture.handlers.open({ ...task, name: 'Review', thinking: 'high' }, context())).toEqual({
+      expect(yield* fixture.handlers.open({ ...task, thinking: 'high' }, context())).toEqual({
         model: task.model,
         pane_id: 'block:new-1',
         status: 'opened',
       })
-      const [window, rename] = fixture.calls
+      const [window] = fixture.calls
       const inbox = window?.args.find((arg) => arg.startsWith('PI_REX_INBOX='))?.slice('PI_REX_INBOX='.length) ?? ''
       expect(inbox).toMatch(new RegExp(`^${fixture.agentDir}/peers/rex/inbox/open-[0-9a-f-]{36}$`))
       expect(window?.inbox).toHaveLength(1)
       expect(yield* inboxFiles(fixture, inbox)).toEqual([{ text: `${header}\n\n${task.message}` }])
-      expect(window?.args.slice(0, 8)).toEqual(['window', 'new', '-s', SESSION, 'Review', '--focus=false', '-c', '/project'])
-      expect(window?.args.slice(8)).toEqual([
+      expect(window?.args.slice(0, 7)).toEqual(['window', 'new', '-s', SESSION, '--focus=false', '-c', '/project'])
+      expect(window?.args.slice(7)).toEqual([
         '--json',
         '--interactive',
         '--',
@@ -362,10 +357,7 @@ describe('Rex peers', () => {
         '--extension',
         expect.stringMatching(/\/src\/index\.ts$/),
       ])
-      expect(rename?.args).toEqual(['block', 'rename', '-s', SESSION, 'block:new-1', 'Review'])
-      yield* fixture.handlers.open(task, context())
-      expect(fixture.calls.filter(({ args }) => args[1] === 'new')).toHaveLength(2)
-      expect(fixture.calls.at(-2)?.args[4]).toBe(task.model)
+      expect(fixture.calls).toHaveLength(1)
     })
   )
 
@@ -378,13 +370,13 @@ describe('Rex peers', () => {
       const name = directory.slice(directory.lastIndexOf('/') + 1)
       const operations = () => fixture.calls.map(({ args }) => args.slice(0, 2).join(' '))
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
-      expect(fixture.calls[0]?.args.slice(0, 9)).toEqual(['new', name, '-c', directory, '--window', task.model, '--json', '--interactive', '--'])
+      expect(fixture.calls[0]?.args.slice(0, 7)).toEqual(['new', name, '-c', directory, '--json', '--interactive', '--'])
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
-      expect(fixture.calls[2]?.args.slice(0, 8)).toEqual(['window', 'new', '-s', 'session:created-1', task.model, '--focus=false', '-c', directory])
+      expect(fixture.calls[1]?.args.slice(0, 7)).toEqual(['window', 'new', '-s', 'session:created-1', '--focus=false', '-c', directory])
       fixture.sessions.delete('session:created-1')
       fixture.calls.length = 0
       yield* fixture.handlers.open({ ...task, cwd: directory }, context())
-      expect(operations()).toEqual(['window new', `new ${name}`, 'block rename'])
+      expect(operations()).toEqual(['window new', `new ${name}`])
     })
   )
 
@@ -402,12 +394,11 @@ describe('Rex peers', () => {
         ['split', '-s', SESSION, '-w', 'agents', '--focus=false', '-c', '/project'],
         ['window', 'new', '-s', SESSION, 'agents', '--focus=false', '-c', '/project'],
       ])
-      yield* fixture.handlers.open({ ...task, name: 'Review', tab: 'agents' }, context())
+      yield* fixture.handlers.open({ ...task, tab: 'agents' }, context())
       expect(fixture.calls[0]?.args.slice(8, 11)).toEqual(['--json', '--interactive', '--'])
-      expect(fixture.calls.at(-1)?.args).toEqual(['block', 'rename', '-s', SESSION, 'block:new-2', 'Review'])
       expect(placements()).toEqual([['split', '-s', SESSION, '-w', 'agents', '--focus=false', '-c', '/project']])
       yield* fixture.handlers.open({ ...task, session: 'other' }, context())
-      expect(placements()).toEqual([['window', 'new', '-s', 'other', task.model, '--focus=false', '-c', '/project']])
+      expect(placements()).toEqual([['window', 'new', '-s', 'other', '--focus=false', '-c', '/project']])
       yield* fixture.handlers.open({ ...task, session: 'scratch', tab: 'agents' }, context())
       expect(placements()).toEqual([
         ['split', '-s', 'scratch', '-w', 'agents', '--focus=false', '-c', '/project'],
