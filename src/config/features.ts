@@ -4,6 +4,7 @@ import { registerFeatures as registerWithCoordinator } from '#config/feature_coo
 import { type ProcessRuntime } from '#config/runtime'
 import { feature as askUser } from '#features/ask_user/index'
 import { feature as backgroundPoll } from '#features/background_poll/index'
+import { feature as bashOutputCap } from '#features/bash_output_cap/index'
 import { feature as claudeCode } from '#features/claude_code/index'
 import { feature as copySoftWrap } from '#features/copy_soft_wrap/index'
 import { feature as hashline } from '#features/hashline/index'
@@ -22,6 +23,7 @@ import { type FeatureDescriptor } from '#shared/effect/feature'
 export const features = [
   askUser(),
   backgroundPoll(),
+  bashOutputCap(),
   claudeCode(),
   copySoftWrap(),
   hashline(),

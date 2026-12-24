@@ -19,6 +19,7 @@ src/
 ├── features/
 │   ├── ask_user/{index,program_status,prompt,tool}.ts
 │   ├── background_poll/{index,poll}.ts
+│   ├── bash_output_cap/{index,cap}.ts
 │   ├── claude_code/{index,discovery}.ts
 │   ├── copy_soft_wrap/{index,selection,unwrap}.ts
 │   ├── hashline/{index,tools}.ts
