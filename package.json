@@ -26,7 +26,7 @@
     "effect": "4.2.2"
   },
   "devDependencies": {
-    "@antoine-bouteiller/devkit": "0.5.2",
+    "@antoine-bouteiller/devkit": "0.5.3",
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0",
